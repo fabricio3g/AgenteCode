@@ -1,26 +1,10 @@
 import type { IpcMain } from 'electron';
+import {
+  getLocalModels, getGgufMetadata, deleteLocalModel, getModelsDirPath,
+  getIndexedModels, refreshModelIndex, importLocalModel
+} from '../model-manager.ts';
 
-type ModelHandlerDeps = {
-  ipcMain: IpcMain;
-  getLocalModels: () => unknown;
-  getGgufMetadata: (filePath: string) => unknown;
-  deleteLocalModel: (path: string) => unknown;
-  getModelsDirPath: () => unknown;
-  getIndexedModels: () => unknown;
-  refreshModelIndex: () => unknown;
-  importLocalModel: (args: unknown) => unknown;
-};
-
-export function registerModelManagementHandlers({
-  ipcMain,
-  getLocalModels,
-  getGgufMetadata,
-  deleteLocalModel,
-  getModelsDirPath,
-  getIndexedModels,
-  refreshModelIndex,
-  importLocalModel,
-}: ModelHandlerDeps): void {
+export function registerModelManagementHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('get_local_models', () => getLocalModels());
   ipcMain.handle('get_gguf_metadata', (_e, { filePath }) => getGgufMetadata(filePath));
   ipcMain.handle('delete_local_model', (_e, args: { path?: unknown } = {}) => {

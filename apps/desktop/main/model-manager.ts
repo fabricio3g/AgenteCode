@@ -5,67 +5,12 @@ import { getAppPaths } from './paths.ts';
 import { loadConfig, saveConfig } from './config.ts';
 import { slugify } from './config.utils.ts';
 import { readGgufContextLength, readGgufMetadataFields } from './runtime-config-resolver.ts';
+import type { CachedModelMeta as ModelIndexEntry, GgufMeta, LocalModel } from '../shared/local-models.ts';
 import { resolveEffectiveTemplate, detectTemplateThinkingSupport, detectTemplateToolSupport } from './chat-templates.ts';
 import { expandShards, SHARD_PATTERN } from './download-planning.ts';
 
-type GgufMetadata = {
-  architecture: string;
-  context_length: number;
-  context_length_source: string;
-  parameter_count: number;
-  block_count: number;
-  size_label: string;
-  quantization: string;
-  head_count: number;
-  head_count_kv: number;
-  /** Layers with a KV cache (hybrid models have fewer than block_count). */
-  kv_layer_count?: number;
-  /** Non-zero only on MoE architectures. */
-  expert_count: number;
-  embedding_length: number;
-  file_size_bytes: number;
-  quantization_name: string;
-  chat_template_uses_tools: boolean;
-  chat_template_supports_thinking?: boolean;
-  /** Where the effective template came from: gguf, sidecar, builtin, none. */
-  chat_template_source?: string;
-  /** Family id when a built-in fallback was applied. */
-  chat_template_family?: string | null;
-  has_mtp_layers?: boolean;
-  is_mmproj?: boolean;
-};
-
-type LocalModel = {
-  id: string;
-  name: string;
-  path: string;
-  size_gb: number;
-  modified: number;
-  architecture?: string;
-  parameter_count?: number;
-  size_label?: string;
-  quantization_name?: string;
-  context_length?: number;
-  block_count?: number;
-  chat_template_uses_tools?: boolean;
-};
-
-type ModelIndexEntry = {
-  id: string;
-  name: string;
-  path: string;
-  size_gb: number;
-  modified_time: number;
-  architecture?: string;
-  context_length?: number;
-  parameter_count?: number;
-  size_label?: string;
-  quantization_name?: string;
-  block_count?: number;
-  chat_template_uses_tools?: boolean;
-  indexed_at: number;
-  cache_key: string;
-};
+/** What the reader always fills in, even where the renderer's view allows a gap. */
+type GgufMetadata = GgufMeta & Required<Pick<GgufMeta, 'context_length_source' | 'expert_count'>>;
 
 function getModelsDir(): string {
   try {

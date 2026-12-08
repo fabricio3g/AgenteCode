@@ -329,15 +329,16 @@ impl AppConfig {
         }
 
         if let Some(provider) = self.provider.get(provider_id) {
-            if let Some(url) = &provider.options.base_url {
-                if !url.is_empty() {
-                    return Some(crate::util::expand_env_templates(url));
-                }
-            }
-            if let Some(url) = &provider.api {
-                if !url.is_empty() {
-                    return Some(crate::util::expand_env_templates(url));
-                }
+            let saved = [provider.options.base_url.as_ref(), provider.api.as_ref()]
+                .into_iter()
+                .flatten()
+                .find(|url| !url.is_empty());
+            if let Some(url) = saved {
+                // A saved copy of an endpoint the spec has since moved off.
+                return Some(crate::providers::spec::current_base_url(
+                    provider_id,
+                    crate::util::expand_env_templates(url),
+                ));
             }
         }
 

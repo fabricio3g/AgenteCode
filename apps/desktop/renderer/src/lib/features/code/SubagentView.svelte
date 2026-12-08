@@ -1,7 +1,8 @@
 <svelte:options runes={true} />
 
 <!--
-  One subagent in the right dock, opened from the pill over the composer.
+  One subagent, the detail of the Subagents pane: opened from the pill over
+  the composer, a swarm lane, or the pane's own list.
 
   Read top to bottom the way people look: what it was asked (the title) and
   who is doing it (kind · model), what it is doing this second, the numbers
@@ -13,6 +14,7 @@
 -->
 
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { t } from 'svelte-i18n';
   import { ChevronLeft, ChevronRight, Copy, Square } from '$lib/icons';
   import type { ChatSession } from '$lib/types/chat';
@@ -30,7 +32,8 @@
   import ToolStepRow from './ToolStepRow.svelte';
   import CodeErrorNotice from './CodeErrorNotice.svelte';
 
-  let { chat, childId }: { chat: ChatSession; childId: string } = $props();
+  /** `lead`: drawn first inside the scroll (the Subagents pane's back row and card). */
+  let { chat, childId, lead }: { chat: ChatSession; childId: string; lead?: Snippet } = $props();
 
   const run = $derived(codeStore.runFor(chat.id));
   const all = $derived(sessionChildren(chat.messages, run?.children ?? []));
@@ -102,6 +105,7 @@
 {/snippet}
 
 <div class="pane-body subagent-view" data-subagent-view={childId}>
+  {#if lead}{@render lead()}{/if}
   {#if child && view}
     <header class="identity">
       <div class="who">

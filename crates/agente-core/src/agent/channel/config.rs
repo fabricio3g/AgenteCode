@@ -194,10 +194,11 @@ pub(crate) struct AgentRunConfig {
     pub tool_policy: Option<crate::subagent::ToolPolicy>,
     pub is_subagent: bool,
     pub depth: u32,
-    /// Identical-tool-call repeats before the loop injects a nudge
-    /// ("action stationarity", see `loop_detection`).
+    /// Consecutive identical-tool-call failures before the loop injects a
+    /// nudge ("action stationarity", see `loop_detection`). A successful
+    /// result resets the streak.
     pub loop_nudge_after: u32,
-    /// Identical-tool-call repeats before the loop stops the turn.
+    /// Consecutive identical-tool-call failures before the loop stops the turn.
     pub loop_stop_after: u32,
     /// Compact with an LLM summary instead of trimming (user setting).
     pub smart_compaction: bool,

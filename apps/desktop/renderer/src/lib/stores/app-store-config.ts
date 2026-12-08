@@ -1,4 +1,4 @@
-import type { AppConfig, LocalThinkingMode, ModelOption, ProviderConfig } from '$lib/types/chat';
+import type { AppConfig, ModelOption, ProviderConfig } from '$lib/types/chat';
 
 const DEFAULT_LOCAL_BASE_URL = 'http://127.0.0.1:11435/v1';
 
@@ -81,34 +81,10 @@ export function setLocalModelConfig(config: AppConfig, model: ModelOption): AppC
   };
 }
 
-export type LocalSettingsUpdate = {
-  base_url?: string;
-  runtime_path?: string;
-  context_length?: number;
-  gpu_layers?: number;
-  cpu_threads?: number;
-  batch_size?: number;
-  flash_attention?: boolean;
-  offload_kv_cache?: boolean;
-  keep_in_memory?: boolean;
-  mmap?: boolean;
-  seed?: number | null;
-  rope_freq_base?: number | null;
-  rope_freq_scale?: number | null;
-  parallel?: number | null;
-  cache_type_k?: string;
-  cache_type_v?: string;
-  mmproj_path?: string;
-  thinking_mode?: LocalThinkingMode;
-  /** Legacy equivalent of thinking_mode 'off'; cleared on write. */
-  disable_thinking?: boolean;
-  mtp?: boolean;
-  mtp_draft_path?: string | null;
-  mtp_draft_n_max?: number | null;
-  system_prompt?: string;
-  temperature?: number;
-  max_tokens?: number;
-};
+/** A partial update to one top-level section of the saved config. */
+export type SectionUpdate<K extends keyof AppConfig> = Partial<NonNullable<AppConfig[K]>>;
+export type LocalSettingsUpdate = Partial<NonNullable<NonNullable<AppConfig['llm']>['local']>>;
+export type PromptSettingsUpdate = { system_prompt?: string; user_prompt?: string; local_system_prompt?: string };
 
 export function mergeLocalSettingsConfig(
   config: AppConfig,
@@ -128,15 +104,7 @@ export function mergeLocalSettingsConfig(
 
 export function mergeUiSettingsConfig(
   config: AppConfig,
-  partial: {
-    show_assistant_text?: boolean;
-    enable_thinking?: boolean;
-    artifact_toggles?: Record<string, boolean>;
-    home_tools_disabled?: string[];
-    composer_mode_control?: 'tabs' | 'auto';
-    roleplay_enabled?: boolean;
-    editor?: string;
-  }
+  partial: SectionUpdate<'ui'>
 ): AppConfig {
   return {
     ...config,
@@ -149,11 +117,7 @@ export function mergeUiSettingsConfig(
 
 export function mergePromptSettingsConfig(
   config: AppConfig,
-  partial: {
-    system_prompt?: string;
-    user_prompt?: string;
-    local_system_prompt?: string;
-  }
+  partial: PromptSettingsUpdate
 ): AppConfig {
   return {
     ...config,
@@ -171,13 +135,7 @@ export function mergePromptSettingsConfig(
 
 export function mergeSearchSettingsConfig(
   config: AppConfig,
-  partial: {
-    provider?: string;
-    context_budget_chars?: number;
-    aggregator_engines?: string[];
-    safe_search?: number;
-    providers?: NonNullable<AppConfig['search']>['providers'];
-  }
+  partial: SectionUpdate<'search'>
 ): AppConfig {
   return {
     ...config,
@@ -194,25 +152,7 @@ export function mergeSearchSettingsConfig(
 
 export function mergeTtsSettingsConfig(
   config: AppConfig,
-  partial: {
-    enable_voice_output?: boolean;
-    auto_play_voice?: boolean;
-    voice?: string;
-    speed?: number;
-    volume?: number;
-    engine?: 'kokoro' | 'wasm' | 'browser';
-    model_path?: string;
-    voices_path?: string;
-    tokens_path?: string;
-    lexicon_path?: string;
-    dict_dir?: string;
-    data_dir?: string;
-    model_variant?: string;
-    voice_model?: string;
-    local_backend?: 'cpu' | 'vulkan';
-    num_threads?: number;
-    language?: string;
-  }
+  partial: SectionUpdate<'tts'>
 ): AppConfig {
   return {
     ...config,

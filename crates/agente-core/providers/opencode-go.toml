@@ -3,10 +3,15 @@
 id = "opencode-go"
 name = "OpenCode Go"
 group = "cloud"
-base_url = "https://opencode.ai/zen/go/v1"
+# Each API family has its own root (opencode.ai/docs/go, models.dev
+# `provider.api`); the OpenAI root also serves chat completions, Responses
+# and the model list, so it is the base.
+base_url = "https://opencode.ai/inference/go/openai/v1"
 api_format = "openai"
 env = ["OPENCODE_GO_API_KEY", "OPENCODE_API_KEY"]
-match_base_urls = ["https://opencode.ai/zen/go"]
+match_base_urls = ["https://opencode.ai/inference/go", "https://opencode.ai/zen/go"]
+# The single endpoint Go launched with; saved configs that name it move to base_url.
+retired_base_urls = ["https://opencode.ai/zen/go/v1"]
 models = "openai_models"
 thinking = "default"
 stream_usage = true
@@ -15,25 +20,39 @@ order = 10
 key_url = "https://opencode.ai/auth"
 docs_url = "https://opencode.ai/docs/go/"
 
+[format_base_urls]
+anthropic = "https://opencode.ai/inference/go/anthropic/v1"
+google = "https://opencode.ai/inference/go/google/v1beta"
+
 [models_seed]
 "deepseek-v4.1-flash" = { name = "DeepSeek V4.1 Flash", context = 128000 }
 "minimax-m3" = { name = "MiniMax M3", context = 1000000 }
 "gpt-6-luna" = { name = "GPT 6 Luna", context = 272000 }
 
-# /models supplies membership, not routes. These defaults can be overridden.
+# /models supplies membership, not routes: they follow models.dev's per-model
+# package (@ai-sdk/anthropic → anthropic, @ai-sdk/openai → responses,
+# @ai-sdk/google → google, otherwise openai). These defaults can be overridden.
 [transport]
 require_model_route = true
+# opencode gzips every request to opencode.ai; a long transcript uploads ~5x smaller.
+request_encoding = "gzip"
 
 [transport.cache]
 session_header = "x-opencode-session"
 prompt_cache_key = true
 
 [transport.model_routes]
+"beam-contributor" = "openai"
+"beam-free" = "openai"
 "cat-jam-free" = "openai"
+"claude-haiku-5-5" = "anthropic"
+"crouton-alpha-free" = "responses"
 "deepseek-v4-flash" = "openai"
 "deepseek-v4-flash-vision-exp" = "openai"
 "deepseek-v4-pro" = "openai"
 "deepseek-v4.1-flash" = "openai"
+"gemini-4-argon" = "google"
+"gemini-4-argon-contributor" = "google"
 "glm-5.1" = "openai"
 "glm-5.2" = "openai"
 "glm-5.3" = "openai"
@@ -42,12 +61,19 @@ prompt_cache_key = true
 "gpt-6-luna" = "responses"
 "grok-4.6" = "responses"
 "grok-4.7" = "responses"
+"hungerg-free" = "openai"
 "hy3" = "openai"
+"hy4" = "openai"
+"hy4-flash" = "openai"
 "hy4-preview" = "openai"
+"iceman-contributor-free" = "openai"
 "kimi-k2.6" = "openai"
 "kimi-k2.7-code" = "openai"
 "kimi-k3" = "openai"
+"kimi-k3.1-pro" = "openai"
 "longcat-2.0" = "openai"
+"longcat-2.5" = "openai"
+"longcat-2.5-free" = "openai"
 "longcat-2.5-preview-free" = "openai"
 "mimo-v2.5" = "openai"
 "mimo-v2.5-pro" = "openai"
@@ -56,6 +82,8 @@ prompt_cache_key = true
 "minimax-m2.5" = "anthropic"
 "minimax-m2.7" = "anthropic"
 "minimax-m3" = "anthropic"
+"minimax-m3.1-flash" = "openai"
+"minimax-m3.1-flash-free" = "openai"
 "muse-spark-1.2-contributor" = "responses"
 "muse-spark-1.3-contributor" = "responses"
 "omen-alpha" = "openai"
@@ -64,6 +92,9 @@ prompt_cache_key = true
 "qwen3.7-plus" = "anthropic"
 "qwen3.8-flash" = "anthropic"
 "qwen3.8-max" = "anthropic"
+"qwen4-max" = "anthropic"
 "space-bunny" = "openai"
 "space-bunny-free" = "openai"
+"step-5" = "openai"
+"step-5-preview" = "openai"
 "step-5-preview-free" = "openai"

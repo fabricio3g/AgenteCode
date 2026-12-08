@@ -755,12 +755,13 @@
         "defaultChip": "Standard",
         "defaultModel": "Standardmodell",
         "name": "Name",
-        "makeDefault": "{name} als Standard verwenden",
         "draft": "Neues Modell",
         "needsModel": "Wähle ein Modell, um es zu speichern.",
-        "mainModelHint": "Das Modell, mit dem der Chat läuft.",
-        "picksOn": "Der Agent wählt anhand deiner Notizen aus dieser Liste; sonst gilt der Standard.",
-        "picksOff": "Alle Subagenten laufen auf dem Standard."
+        "mainModelHint": "Für den Agenten immer verfügbar.",
+        "picksOn": "Der Agent wählt anhand deiner Notizen unter den aktivierten Modellen; sonst gilt der Standard.",
+        "picksOff": "Alle Subagenten laufen auf dem Standard: dem ersten aktivierten Modell.",
+        "mainModelFallback": "Läuft, wenn kein Modell aktiviert ist.",
+        "toggle": "Subagenten {name} verwenden lassen"
       },
       "mcp": {
         "title": "MCP-Server",
@@ -3597,7 +3598,9 @@
       "connecting": "Verbindet",
       "failed": "Fehlgeschlagen",
       "ready": "Bereit"
-    }
+    },
+    "allSubagents": "Alle Subagenten",
+    "none": "Noch keine Subagenten. Der Agent erstellt sie, wenn sich eine Aufgabe gut aufteilen lässt – oder schalte den Schwarmmodus ein, damit er die Arbeit als Karten plant."
   },
   "externalClis": {
     "title": "Externe CLIs",

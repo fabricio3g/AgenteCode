@@ -37,11 +37,17 @@ pub struct SubagentModelEntry {
     /// The user's own words on when to use it; shown to the orchestrator.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub use_for: String,
+    /// Switched off by the user: kept on the list, but the orchestrator
+    /// neither sees nor may pick it, and it is never the fallback. Absent
+    /// means on, so lists saved before the switch existed stay whole.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
 }
 
-/// The `subagents` setting: the models subagents may run on, the one they
-/// run on when nothing else chooses, and whether the orchestrator may pick
-/// from the list per spawn.
+/// The `subagents` setting: the models subagents may run on (each switched
+/// on or off), the one they run on when nothing else chooses (the first one
+/// on, unless a default is named), and whether the orchestrator may pick from
+/// the models on per spawn.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubagentSettings {
     /// `None` means on: the parent may pass `model` to `task`.
@@ -50,7 +56,8 @@ pub struct SubagentSettings {
     /// In display order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<SubagentModelEntry>,
-    /// A list name or [`MAIN_MODEL`]; `None` runs on the parent's model.
+    /// A list name or [`MAIN_MODEL`]; `None` runs on the first model switched
+    /// on, or the parent's model when none is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_model: Option<String>,
 }
@@ -92,20 +99,47 @@ impl SubagentSettings {
         self.models.iter().find(|entry| entry.name == name)
     }
 
-    /// Names the orchestrator may pass: the list, when picking is on.
-    pub fn pickable(&self) -> &[SubagentModelEntry] {
+    /// The models switched on, in list order: the only ones routing uses.
+    pub fn enabled(&self) -> impl Iterator<Item = &SubagentModelEntry> {
+        self.models.iter().filter(|entry| !entry.disabled)
+    }
+
+    /// An entry by name, only while it is switched on.
+    pub fn enabled_entry(&self, name: &str) -> Option<&SubagentModelEntry> {
+        self.enabled().find(|entry| entry.name == name)
+    }
+
+    /// Names the orchestrator may pass: the models switched on, when
+    /// picking is on.
+    pub fn pickable(&self) -> Vec<&SubagentModelEntry> {
         if self.picks() {
-            &self.models
+            self.enabled().collect()
         } else {
-            &[]
+            Vec::new()
         }
     }
 
-    /// The default model's name, when it is still on the list (or `main`).
+    /// What a child runs on when nothing else chooses: an explicit default
+    /// while it is `main` or a model switched on, otherwise the first model
+    /// switched on. `None` (no model on): the parent's model.
     pub fn default_name(&self) -> Option<&str> {
-        self.default_model
-            .as_deref()
-            .filter(|name| *name == MAIN_MODEL || self.entry(name).is_some())
+        match self.default_model.as_deref() {
+            Some(MAIN_MODEL) => Some(MAIN_MODEL),
+            Some(name) if self.enabled_entry(name).is_some() => Some(name),
+            _ => self.enabled().next().map(|entry| entry.name.as_str()),
+        }
+    }
+
+    /// Switch the model at `index` on or off. An explicit default that names
+    /// a model now off is dropped, so the first model on takes over.
+    pub fn set_enabled(&mut self, index: usize, on: bool) {
+        let Some(entry) = self.models.get_mut(index) else {
+            return;
+        };
+        entry.disabled = !on;
+        if !on && self.default_model.as_deref() == Some(entry.name.as_str()) {
+            self.default_model = None;
+        }
     }
 
     /// Check names before a client saves: non-empty, `[a-z0-9._-]`, unique,
@@ -211,6 +245,7 @@ impl SubagentSettings {
                         model: pin.model.clone(),
                         thinking: pin.thinking.clone(),
                         use_for: String::new(),
+                        disabled: false,
                     });
                     name
                 }

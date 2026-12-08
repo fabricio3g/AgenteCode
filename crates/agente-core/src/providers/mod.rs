@@ -79,6 +79,16 @@ pub(crate) fn canonical_provider_id(id: &str) -> &str {
     id.strip_prefix("desktop-").unwrap_or(id)
 }
 
+/// OpenCode Go only accepts its own key on endpoints its spec names: the
+/// per-protocol `/inference/go/<family>/…` roots and the retired `/zen/go/v1`.
+pub(crate) fn is_official_opencode_go_base(base_url: &str) -> bool {
+    let base_url = base_url.trim_end_matches('/');
+    spec::get("opencode-go").is_some_and(|spec| {
+        spec.own_base_urls()
+            .any(|own| own.trim_end_matches('/') == base_url)
+    })
+}
+
 /// Stable per-conversation identity, shared by turns and auxiliary completions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RequestContext {
@@ -266,7 +276,20 @@ impl ProviderInfo {
                 return crate::util::expand_env_templates(&val);
             }
         }
-        crate::util::expand_env_templates(&self.base_url)
+        spec::current_base_url(
+            canonical_provider_id(&self.id),
+            crate::util::expand_env_templates(&self.base_url),
+        )
+    }
+
+    /// The endpoint a route of `format` is sent to: the spec's per-protocol
+    /// root while the provider is on the spec's own base, else the base.
+    pub fn base_url_for(&self, format: ApiFormat) -> String {
+        let base = self.resolve_base_url();
+        spec::get(canonical_provider_id(&self.id))
+            .filter(|spec| spec.is_spec_base_url(&base))
+            .and_then(|spec| spec.format_base_url(format))
+            .map_or(base, str::to_string)
     }
 }
 
@@ -1021,6 +1044,7 @@ pub(crate) fn resolve_transport(model: &mut ModelInfo, info: &ProviderInfo) {
     model.api.resolved_base_url = Some(info.resolve_base_url());
     match info.resolve_format(model) {
         Ok(format) => {
+            model.api.resolved_base_url = Some(info.base_url_for(format));
             model.api.resolved_format = Some(format);
             model.api.resolved_cache_control =
                 Some(info.transport_policy().breakpoints(format, model));

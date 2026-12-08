@@ -44,11 +44,17 @@ export type LocalLoadConfig = {
   mtp?: boolean;
   mtp_draft_path?: string;
   mtp_draft_n_max?: number;
+  /** Keep all MoE expert weights on the CPU. */
   cpu_moe?: boolean;
+  /** Keep the experts of the first N layers on the CPU. Wins over `cpu_moe`. */
   n_cpu_moe?: number;
+  /** Drop the oldest turns instead of erroring when the context fills. */
   context_shift?: boolean;
+  /** Prompt cache budget in MiB, shared across conversations. */
   cache_ram_mb?: number;
+  /** Minimum chunk size reused from the KV cache. */
   cache_reuse?: number;
+  /** Full-size sliding-window attention cache. */
   swa_full?: boolean;
   split_mode?: string;
 };
@@ -80,38 +86,15 @@ const LOAD_CONFIG_DEFAULTS = {
 } as const;
 
 /** The launch fields main's `buildLlamaArgs` understands (renderer `LlamaConfig`). */
-export type LocalLaunchConfig = {
+export type LocalLaunchConfig = Omit<LocalLoadConfig, 'gpu_layers'> & {
   model_path: string;
   backend_mode: 'auto';
   host: string;
   port: number;
   runtime_path?: string;
   parallel?: number;
-  context_length?: number;
+  /** `gpu_layers` under the name main's argument builder uses. */
   gpu_offload?: number;
-  cpu_threads?: number;
-  batch_size?: number;
-  flash_attention?: boolean;
-  offload_kv_cache?: boolean;
-  keep_in_memory?: boolean;
-  mmap?: boolean;
-  seed?: number;
-  rope_freq_base?: number;
-  rope_freq_scale?: number;
-  cache_type_k?: string;
-  cache_type_v?: string;
-  mmproj_path?: string;
-  thinking_mode?: 'off' | 'on';
-  mtp?: boolean;
-  mtp_draft_path?: string;
-  mtp_draft_n_max?: number;
-  cpu_moe?: boolean;
-  n_cpu_moe?: number;
-  context_shift?: boolean;
-  cache_ram_mb?: number;
-  cache_reuse?: number;
-  swa_full?: boolean;
-  split_mode?: string;
 };
 
 type Saved = Record<string, unknown> | null | undefined;

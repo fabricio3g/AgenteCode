@@ -6,9 +6,26 @@ The Rust core resolves transport policy for generation, model metadata, and thin
 
 Desktop offers **OpenCode Go** (`opencode-go`, subscription) and **OpenCode**
 (`opencode`, Zen/pay-as-you-go) separately, each with its own configuration and
-key entry. Go uses `/zen/go/v1`; OpenCode uses `/zen/v1`. Both send the stable
-`x-opencode-session` header. Endpoint identification checks Go's path before
+key entry. OpenCode uses `/zen/v1`. Go uses its documented per-protocol roots
+under `https://opencode.ai/inference/go/`: `openai/v1` for Chat Completions,
+Responses and `/models` (the spec's `base_url`), `anthropic/v1` for Messages and
+`google/v1beta` for Gemini (`format_base_urls` in `opencode-go.toml`). Each
+route reaches its own root only while the provider sits on one of the spec's own
+bases; a custom gateway keeps its URL for every route.
+
+Go's old `/zen/go/v1` base is listed in `retired_base_urls`: a saved config that
+still names it resolves to the current base (core `spec::current_base_url`, and
+Desktop's `URL_FIXES` in `config.migrate.ts` plus the Go dialect's
+`normalizeBaseUrl`), so nobody has to re-enter it. Both providers send the stable
+`x-opencode-session` header, which the `/inference/go` endpoints require (a
+request without it is refused with `MissingSessionID`), and gzip their request
+bodies (`transport.request_encoding = "gzip"`, as opencode itself sends;
+`"identity"` turns it off). Endpoint identification checks Go's paths before
 the shared `opencode.ai` host, so a pasted Zen endpoint cannot inherit Go policy.
+
+Verified live on the new roots: Chat Completions, Messages and Responses routes.
+The Gemini route (`google/v1beta`) is wired from the documentation but has not
+been confirmed to work.
 
 Model routes resolve in this order:
 
@@ -126,7 +143,7 @@ per turn and cleared in Build, including repeated footers in older sessions.
 
 | Provider / protocol | Connection and cache behavior | Primary documentation |
 | --- | --- | --- |
-| OpenCode Go | Use each model's documented Chat, Messages or Responses route. Send Agente's own user agent and stable conversation header. | [Go](https://opencode.ai/docs/go/) |
+| OpenCode Go | Use each model's documented Chat, Messages, Responses or Gemini route, each on its own `/inference/go` root. Send Agente's own user agent, the stable conversation header, and a gzipped body. | [Go](https://opencode.ai/docs/go/) |
 | OpenRouter | Chat gateway or explicit model route. Stable `x-session-id` supports sticky routing; Claude/Gemini marker rules remain in TOML. | [Caching](https://openrouter.ai/docs/guides/best-practices/prompt-caching) |
 | DeepSeek | Chat Completions, automatic prefix caching. Read hit/miss fields without sending Anthropic markers. | [Context caching](https://api-docs.deepseek.com/guides/kv_cache/) |
 | Z.AI / GLM | Chat Completions with bearer authentication; automatic caching reports cached tokens in prompt details. | [API](https://docs.z.ai/api-reference/llm/chat-completion), [caching](https://docs.z.ai/guides/capabilities/cache) |

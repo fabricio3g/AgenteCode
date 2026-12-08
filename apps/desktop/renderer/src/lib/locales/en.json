@@ -509,7 +509,12 @@
     "traceCopyInput": "Copy input",
     "traceCopyOutput": "Copy output",
     "traceCopyCommand": "Copy command",
-    "todoStatus": {"pending": "Pending", "in_progress": "In progress", "completed": "Completed", "cancelled": "Cancelled"},
+    "todoStatus": {
+      "pending": "Pending",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
     "pane": {
       "openWindow": "Open in a new window",
       "close": "Close pane",
@@ -937,12 +942,13 @@
         "defaultChip": "Default",
         "defaultModel": "Default model",
         "name": "Name",
-        "makeDefault": "Make {name} the default",
         "draft": "New model",
         "needsModel": "Choose a model to save it.",
-        "mainModelHint": "Whatever model the chat runs on.",
-        "picksOn": "The agent picks from this list by your notes; the default is used when it doesn't.",
-        "picksOff": "Every subagent runs on the default."
+        "mainModelHint": "Always available to the agent.",
+        "picksOn": "The agent picks among the models that are on, by your notes; the default runs when it doesn't.",
+        "picksOff": "Every subagent runs on the default: the first model that is on.",
+        "mainModelFallback": "Runs when no model is on.",
+        "toggle": "Let subagents use {name}"
       },
       "mcp": {
         "title": "MCP servers",
@@ -3718,6 +3724,8 @@
       "connecting": "Connecting",
       "failed": "Failed",
       "ready": "Ready"
-    }
+    },
+    "allSubagents": "All subagents",
+    "none": "No subagents yet. The agent creates them when a task splits well — or turn on swarm mode to have it plan the work as cards."
   }
 }

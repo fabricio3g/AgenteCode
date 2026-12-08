@@ -82,17 +82,24 @@ pub(super) fn resolve_completion_url(
     model: &ModelInfo,
     path: &str,
 ) -> Result<String, LlmError> {
+    // The route's own endpoint on gateways that split API families
+    // (OpenCode Go: `/inference/go/openai/v1`, `…/anthropic/v1`, …).
+    let format = info
+        .resolve_format(model)
+        .ok()
+        .or(model.api.resolved_format)
+        .unwrap_or(info.api_format);
     let base_url = if crate::config::provider_is_supported(&info.id) {
-        info.resolve_base_url()
+        info.base_url_for(format)
     } else {
         model
             .api
             .base_url
             .clone()
-            .unwrap_or_else(|| info.resolve_base_url())
+            .unwrap_or_else(|| info.base_url_for(format))
     };
     if super::canonical_provider_id(&info.id) == "opencode-go"
-        && base_url.trim_end_matches('/') != "https://opencode.ai/zen/go/v1"
+        && !super::is_official_opencode_go_base(&base_url)
     {
         return Err(LlmError::HttpError(
             "OpenCode Go requires its official Go endpoint".into(),
@@ -161,7 +168,38 @@ pub(super) fn completion_request(
         headers.insert(name, value);
     }
     request = request.headers(headers);
-    Ok(request.json(body))
+    Ok(attach_body(request, info, body))
+}
+
+/// The JSON body, compressed when the provider's transport declares it.
+/// A body that fails to compress goes out plain rather than failing the call.
+fn attach_body(
+    request: reqwest::RequestBuilder,
+    info: &ProviderInfo,
+    body: &Value,
+) -> reqwest::RequestBuilder {
+    if info.transport_policy().request_encoding != Some(super::policy::RequestEncoding::Gzip) {
+        return request.json(body);
+    }
+    match gzip_json(body) {
+        Some(bytes) => request
+            .header(reqwest::header::CONTENT_ENCODING, "gzip")
+            .body(bytes),
+        None => request.json(body),
+    }
+}
+
+fn gzip_json(body: &Value) -> Option<Vec<u8>> {
+    use std::io::Write;
+    let json = serde_json::to_vec(body).ok()?;
+    // Level 1: a transcript is repetitive JSON, so the fastest level already
+    // shrinks it ~5x while costing about a millisecond per 100 KB.
+    let mut encoder = flate2::write::GzEncoder::new(
+        Vec::with_capacity(json.len() / 4),
+        flate2::Compression::fast(),
+    );
+    encoder.write_all(&json).ok()?;
+    encoder.finish().ok()
 }
 
 /// Wire-level shape of one completion request: what went out, independent of

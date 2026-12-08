@@ -97,6 +97,7 @@ dependencies = [
  "chrono",
  "dirs",
  "encoding_rs",
+ "flate2",
  "futures",
  "glob",
  "http 1.5.0",

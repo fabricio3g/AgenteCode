@@ -858,7 +858,8 @@ async function subagentSettings(next: SubagentSettings): Promise<{ ok: boolean }
       provider: provider.id,
       model: provider.model,
       ...(entry.thinking ? { thinking: entry.thinking } : {}),
-      ...(entry.use_for?.trim() ? { use_for: entry.use_for.trim() } : {})
+      ...(entry.use_for?.trim() ? { use_for: entry.use_for.trim() } : {}),
+      ...(entry.disabled ? { disabled: true } : {})
     });
   }
   return configureSettings({ subagents: { ...next, models }, subagent_models: {} });

@@ -336,9 +336,8 @@ impl App {
                 open_picker(self, ModelTarget::Entry(index))
             }
             (KeyCode::Enter, Some(Row::Add)) => open_picker(self, ModelTarget::New),
-            (KeyCode::Char(' '), Some(row @ (Row::Entry(_) | Row::Main)))
-            | (KeyCode::Enter, Some(row @ Row::Main)) => {
-                dialog::set_default(&mut self.state.config.config.subagents, row);
+            (KeyCode::Char(' '), Some(Row::Entry(index))) => {
+                dialog::toggle(&mut self.state.config.config.subagents, index);
                 changed = true;
             }
             (KeyCode::Enter | KeyCode::Char(' '), Some(Row::Picks)) => {

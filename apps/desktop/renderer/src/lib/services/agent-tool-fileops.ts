@@ -1,22 +1,19 @@
-import type { WorkspaceFile } from '$lib/types/chat';
 import type { ToolContext, ToolResult } from '$lib/services/agent-types';
+import { readWorkspaceFile, writeWorkspaceFile, deleteWorkspaceFile } from '$lib/services/files';
+import { isWorkspace, normPath, getWsFiles, upsertWsFile, readWsText, globToRegex } from '$lib/services/agent-workspace';
+import { buildPreviewHtml } from '$lib/services/agent-content';
+import { ok, fail } from '$lib/services/agent-tool-result';
 
-export async function handleReadFile(params: {
-  args: Record<string, unknown>;
-  ctx: ToolContext;
-  normPath: (value: unknown) => string;
-  isWorkspace: (ctx: ToolContext) => boolean;
-  readWsText: (path: string, ctx: ToolContext) => Promise<string>;
-  ok: (output: unknown, extra?: Record<string, unknown>) => ToolResult;
-  fail: (error: string, note?: string) => ToolResult;
-}): Promise<ToolResult> {
-  const path = params.normPath(params.args.path);
-  if (!path) return params.fail('Missing path');
-  if (params.isWorkspace(params.ctx)) {
+const readText = (path: string, ctx: ToolContext) => readWsText(path, ctx, readWorkspaceFile);
+
+export async function handleReadFile(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  const path = normPath(args.path);
+  if (!path) return fail('Missing path');
+  if (isWorkspace(ctx)) {
     try {
-      const content = await params.readWsText(path, params.ctx);
-      const offset = Number(params.args.offset) || 0;
-      const limit = Number(params.args.limit) || 0;
+      const content = await readText(path, ctx);
+      const offset = Number(args.offset) || 0;
+      const limit = Number(args.limit) || 0;
       const lines = content.split('\n');
       const totalLines = lines.length;
 
@@ -25,104 +22,74 @@ export async function handleReadFile(params: {
         const endLine = limit > 0 ? Math.min(startLine + limit, totalLines) : totalLines;
         const sliced = lines.slice(startLine, endLine).join('\n');
         const note = endLine < totalLines ? `\n\n[Showing lines ${startLine + 1}-${endLine} of ${totalLines}. Use offset=${endLine + 1} to continue.]` : '';
-        return params.ok({ path, content: sliced + note, size: content.length, totalLines, startLine: startLine + 1, endLine });
+        return ok({ path, content: sliced + note, size: content.length, totalLines, startLine: startLine + 1, endLine });
       }
 
       // Truncate large files at ~32KB
       const MAX_BYTES = 32000;
       if (content.length > MAX_BYTES) {
         const truncated = content.slice(0, MAX_BYTES);
-        return params.ok({ path, content: truncated + `\n\n[File is ${content.length} bytes, showing first ${MAX_BYTES} bytes. Use offset/limit to read more.]`, size: content.length, truncated: true });
+        return ok({ path, content: truncated + `\n\n[File is ${content.length} bytes, showing first ${MAX_BYTES} bytes. Use offset/limit to read more.]`, size: content.length, truncated: true });
       }
 
-      return params.ok({ path, content, size: content.length, totalLines });
+      return ok({ path, content, size: content.length, totalLines });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      return params.fail(message);
+      return fail(message);
     }
   }
-  if (!(path in params.ctx.files)) return params.fail(`File not found: ${path}`);
-  return params.ok({ path, content: params.ctx.files[path], size: params.ctx.files[path].length });
+  if (!(path in ctx.files)) return fail(`File not found: ${path}`);
+  return ok({ path, content: ctx.files[path], size: ctx.files[path].length });
 }
 
-export async function handleWriteFile(params: {
-  args: Record<string, unknown>;
-  ctx: ToolContext;
-  normPath: (value: unknown) => string;
-  isWorkspace: (ctx: ToolContext) => boolean;
-  readWsText: (path: string, ctx: ToolContext) => Promise<string>;
-  writeWorkspaceFile: (workspaceRoot: string, path: string, content: string) => Promise<unknown>;
-  getWsFiles: (ctx: ToolContext) => WorkspaceFile[];
-  upsertWsFile: (ctx: ToolContext, path: string, size?: number) => void;
-  ok: (output: unknown, extra?: Record<string, unknown>) => ToolResult;
-  fail: (error: string, note?: string) => ToolResult;
-}): Promise<ToolResult> {
-  const path = params.normPath(params.args.path);
-  const content = String(params.args.content || '');
-  const mode = String(params.args.mode || 'overwrite');
-  if (!path) return params.fail('Missing path');
-  if (params.isWorkspace(params.ctx)) {
-    if (!params.ctx.workspaceRoot) return params.fail('No workspace root');
+export async function handleWriteFile(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  const path = normPath(args.path);
+  const content = String(args.content || '');
+  const mode = String(args.mode || 'overwrite');
+  if (!path) return fail('Missing path');
+  if (isWorkspace(ctx)) {
+    if (!ctx.workspaceRoot) return fail('No workspace root');
     let finalContent = content;
     if (mode === 'append') {
-      try { finalContent = (await params.readWsText(path, params.ctx)) + '\n' + content; } catch { /* new file */ }
+      try { finalContent = (await readText(path, ctx)) + '\n' + content; } catch { /* new file */ }
     }
-    const existed = params.getWsFiles(params.ctx).some((file) => file.path === path);
-    await params.writeWorkspaceFile(params.ctx.workspaceRoot, path, finalContent);
-    params.ctx.files[path] = finalContent;
-    params.upsertWsFile(params.ctx, path, finalContent.length);
-    return params.ok({ path, size: finalContent.length, mode }, { [existed ? 'modifiedFiles' : 'createdFiles']: [path] });
+    const existed = getWsFiles(ctx).some((file) => file.path === path);
+    await writeWorkspaceFile(ctx.workspaceRoot, path, finalContent);
+    ctx.files[path] = finalContent;
+    upsertWsFile(ctx, path, finalContent.length);
+    return ok({ path, size: finalContent.length, mode }, { [existed ? 'modifiedFiles' : 'createdFiles']: [path] });
   }
-  const existed = path in params.ctx.files;
-  if (mode === 'create' && existed) return params.fail(`File already exists: ${path}. Use mode overwrite.`);
-  params.ctx.files[path] = mode === 'append' && existed ? params.ctx.files[path] + '\n' + content : content;
-  return params.ok({ path, size: params.ctx.files[path].length, mode }, { [existed ? 'modifiedFiles' : 'createdFiles']: [path] });
+  const existed = path in ctx.files;
+  if (mode === 'create' && existed) return fail(`File already exists: ${path}. Use mode overwrite.`);
+  ctx.files[path] = mode === 'append' && existed ? ctx.files[path] + '\n' + content : content;
+  return ok({ path, size: ctx.files[path].length, mode }, { [existed ? 'modifiedFiles' : 'createdFiles']: [path] });
 }
 
-export async function handleDeleteFile(params: {
-  args: Record<string, unknown>;
-  ctx: ToolContext;
-  normPath: (value: unknown) => string;
-  isWorkspace: (ctx: ToolContext) => boolean;
-  deleteWorkspaceFile: (workspaceRoot: string, path: string) => Promise<void>;
-  ok: (output: unknown, extra?: Record<string, unknown>) => ToolResult;
-  fail: (error: string, note?: string) => ToolResult;
-}): Promise<ToolResult> {
-  const path = params.normPath(params.args.path);
-  if (!path) return params.fail('Missing path');
-  if (params.isWorkspace(params.ctx)) {
-    if (!params.ctx.workspaceRoot) return params.fail('No workspace root');
-    await params.deleteWorkspaceFile(params.ctx.workspaceRoot, path);
-    delete params.ctx.files[path];
-    if (params.ctx.workspaceFiles) params.ctx.workspaceFiles = params.ctx.workspaceFiles.filter((file) => file.path !== path);
-    return params.ok({ path }, { deletedFiles: [path] });
+export async function handleDeleteFile(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  const path = normPath(args.path);
+  if (!path) return fail('Missing path');
+  if (isWorkspace(ctx)) {
+    if (!ctx.workspaceRoot) return fail('No workspace root');
+    await deleteWorkspaceFile(ctx.workspaceRoot, path);
+    delete ctx.files[path];
+    if (ctx.workspaceFiles) ctx.workspaceFiles = ctx.workspaceFiles.filter((file) => file.path !== path);
+    return ok({ path }, { deletedFiles: [path] });
   }
-  if (!(path in params.ctx.files)) return params.fail(`File not found: ${path}`);
-  delete params.ctx.files[path];
-  return params.ok({ path }, { deletedFiles: [path] });
+  if (!(path in ctx.files)) return fail(`File not found: ${path}`);
+  delete ctx.files[path];
+  return ok({ path }, { deletedFiles: [path] });
 }
 
-export async function handleEditFile(params: {
-  args: Record<string, unknown>;
-  ctx: ToolContext;
-  normPath: (value: unknown) => string;
-  isWorkspace: (ctx: ToolContext) => boolean;
-  readWsText: (path: string, ctx: ToolContext) => Promise<string>;
-  writeWorkspaceFile: (workspaceRoot: string, path: string, content: string) => Promise<unknown>;
-  getWsFiles: (ctx: ToolContext) => WorkspaceFile[];
-  upsertWsFile: (ctx: ToolContext, path: string, size?: number) => void;
-  ok: (output: unknown, extra?: Record<string, unknown>) => ToolResult;
-  fail: (error: string, note?: string) => ToolResult;
-}): Promise<ToolResult> {
-  const path = params.normPath(params.args.path);
-  const edits = Array.isArray(params.args.edits) ? params.args.edits : [];
-  if (!path) return params.fail('Missing path');
-  if (edits.length === 0) return params.fail('Missing edits array');
-  if (!params.isWorkspace(params.ctx)) return params.fail('edit_file is only available in workspace mode');
-  if (!params.ctx.workspaceRoot) return params.fail('No workspace root');
+export async function handleEditFile(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  const path = normPath(args.path);
+  const edits = Array.isArray(args.edits) ? args.edits : [];
+  if (!path) return fail('Missing path');
+  if (edits.length === 0) return fail('Missing edits array');
+  if (!isWorkspace(ctx)) return fail('edit_file is only available in workspace mode');
+  if (!ctx.workspaceRoot) return fail('No workspace root');
 
   try {
-    let currentContent = await params.readWsText(path, params.ctx);
+    let currentContent = await readText(path, ctx);
 
     // Apply each edit against the current content in reverse order (so offsets stay valid)
     let appliedCount = 0;
@@ -130,24 +97,24 @@ export async function handleEditFile(params: {
     for (let i = edits.length - 1; i >= 0; i--) {
       const edit = edits[i];
       if (typeof edit.oldText !== 'string' || typeof edit.newText !== 'string') {
-        return params.fail(`Edit ${i}: oldText and newText must be strings`);
+        return fail(`Edit ${i}: oldText and newText must be strings`);
       }
       const idx = lastContent.indexOf(edit.oldText);
       if (idx === -1) {
-        return params.fail(`Edit ${i}: Could not find text in ${path}. The oldText must match exactly including whitespace and newlines.`);
+        return fail(`Edit ${i}: Could not find text in ${path}. The oldText must match exactly including whitespace and newlines.`);
       }
       const beforeIdx = lastContent.indexOf(edit.oldText, idx + 1);
       if (beforeIdx !== -1) {
-        return params.fail(`Edit ${i}: Found multiple occurrences of the text in ${path}. The oldText must be unique.`);
+        return fail(`Edit ${i}: Found multiple occurrences of the text in ${path}. The oldText must be unique.`);
       }
       lastContent = lastContent.slice(0, idx) + edit.newText + lastContent.slice(idx + edit.oldText.length);
       appliedCount++;
     }
 
     // Write back to workspace
-    await params.writeWorkspaceFile(params.ctx.workspaceRoot, path, lastContent);
-    params.ctx.files[path] = lastContent;
-    params.upsertWsFile(params.ctx, path, lastContent.length);
+    await writeWorkspaceFile(ctx.workspaceRoot, path, lastContent);
+    ctx.files[path] = lastContent;
+    upsertWsFile(ctx, path, lastContent.length);
 
     // Compute simple line diff stats
     const oldLines = currentContent.split('\n');
@@ -161,7 +128,7 @@ export async function handleEditFile(params: {
       if (!newLines.includes(line)) deletions++;
     }
 
-    return params.ok(
+    return ok(
       { path, replacements: appliedCount, additions, deletions },
       {
         modifiedFiles: [path],
@@ -177,56 +144,41 @@ export async function handleEditFile(params: {
     );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    return params.fail(message);
+    return fail(message);
   }
 }
 
-export function handleListFiles(params: {
-  args: Record<string, unknown>;
-  ctx: ToolContext;
-  isWorkspace: (ctx: ToolContext) => boolean;
-  getWsFiles: (ctx: ToolContext) => WorkspaceFile[];
-  globToRegex: (pattern: string) => RegExp;
-  ok: (output: unknown, extra?: Record<string, unknown>) => ToolResult;
-}): ToolResult {
-  if (params.isWorkspace(params.ctx)) {
-    let files = [...params.getWsFiles(params.ctx)];
-    const pattern = String(params.args.pattern || '');
-    if (pattern) { const re = params.globToRegex(pattern); files = files.filter((file) => re.test(file.path)); }
+export function handleListFiles(args: Record<string, unknown>, ctx: ToolContext): ToolResult {
+  if (isWorkspace(ctx)) {
+    let files = [...getWsFiles(ctx)];
+    const pattern = String(args.pattern || '');
+    if (pattern) { const re = globToRegex(pattern); files = files.filter((file) => re.test(file.path)); }
     files.sort((a, b) => a.path.localeCompare(b.path));
-    return params.ok({ files: files.map((file) => ({ path: file.path, size: file.size, type: file.type })), count: files.length });
+    return ok({ files: files.map((file) => ({ path: file.path, size: file.size, type: file.type })), count: files.length });
   }
-  let paths = Object.keys(params.ctx.files).filter((path) => !path.startsWith('__')).sort();
-  const pattern = String(params.args.pattern || '');
-  if (pattern) { const re = params.globToRegex(pattern); paths = paths.filter((path) => re.test(path)); }
-  return params.ok({ files: paths.map((path) => ({ path, size: params.ctx.files[path].length, type: path.split('.').pop() || 'unknown' })), count: paths.length });
+  let paths = Object.keys(ctx.files).filter((path) => !path.startsWith('__')).sort();
+  const pattern = String(args.pattern || '');
+  if (pattern) { const re = globToRegex(pattern); paths = paths.filter((path) => re.test(path)); }
+  return ok({ files: paths.map((path) => ({ path, size: ctx.files[path].length, type: path.split('.').pop() || 'unknown' })), count: paths.length });
 }
 
-export async function handleSearchFiles(params: {
-  args: Record<string, unknown>;
-  ctx: ToolContext;
-  isWorkspace: (ctx: ToolContext) => boolean;
-  getWsFiles: (ctx: ToolContext) => WorkspaceFile[];
-  readWsText: (path: string, ctx: ToolContext) => Promise<string>;
-  ok: (output: unknown, extra?: Record<string, unknown>) => ToolResult;
-  fail: (error: string, note?: string) => ToolResult;
-}): Promise<ToolResult> {
-  const query = String(params.args.query || '');
-  if (!query) return params.fail('query required');
-  const caseSensitive = params.args.caseSensitive === true;
-  const maxResults = Number(params.args.maxResults) || 50;
-  const pathFilter = String(params.args.path || '');
+export async function handleSearchFiles(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  const query = String(args.query || '');
+  if (!query) return fail('query required');
+  const caseSensitive = args.caseSensitive === true;
+  const maxResults = Number(args.maxResults) || 50;
+  const pathFilter = String(args.path || '');
   const re = new RegExp(query, caseSensitive ? 'g' : 'gi');
-  const targets = params.isWorkspace(params.ctx)
-    ? params.getWsFiles(params.ctx).map((file) => file.path)
-    : Object.keys(params.ctx.files).filter((path) => !path.startsWith('__'));
+  const targets = isWorkspace(ctx)
+    ? getWsFiles(ctx).map((file) => file.path)
+    : Object.keys(ctx.files).filter((path) => !path.startsWith('__'));
   const filteredTargets = pathFilter ? targets.filter((t) => t.startsWith(pathFilter)) : targets;
   const results: Array<{ file: string; line: number; content: string }> = [];
   for (const file of filteredTargets.slice(0, 200)) {
     if (results.length >= maxResults) break;
-    params.ctx.signal?.throwIfAborted?.();
+    ctx.signal?.throwIfAborted?.();
     try {
-      const content = params.isWorkspace(params.ctx) ? await params.readWsText(file, params.ctx) : params.ctx.files[file];
+      const content = isWorkspace(ctx) ? await readText(file, ctx) : ctx.files[file];
       const lines = content.split('\n');
       lines.forEach((line, index) => {
         if (results.length >= maxResults) return;
@@ -237,21 +189,16 @@ export async function handleSearchFiles(params: {
       // skip file
     }
   }
-  return params.ok({ query, results: results.slice(0, maxResults), totalMatches: results.length, truncated: results.length >= maxResults });
+  return ok({ query, results: results.slice(0, maxResults), totalMatches: results.length, truncated: results.length >= maxResults });
 }
 
-export function handlePreviewProject(params: {
-  args: Record<string, unknown>;
-  files: Record<string, string>;
-  buildPreviewHtml: (files: Record<string, string>, entry?: string) => string | null;
-  ok: (output: unknown, extra?: Record<string, unknown>) => ToolResult;
-}): ToolResult {
-  const entry = String(params.args.entryPoint || 'index.html');
-  const html = params.buildPreviewHtml(params.files, entry);
+export function handlePreviewProject(args: Record<string, unknown>, files: Record<string, string>): ToolResult {
+  const entry = String(args.entryPoint || 'index.html');
+  const html = buildPreviewHtml(files, entry);
   if (!html) {
-    return params.ok({ message: 'No HTML entry point found', files: Object.keys(params.files).filter((file) => !file.startsWith('__')) });
+    return ok({ message: 'No HTML entry point found', files: Object.keys(files).filter((file) => !file.startsWith('__')) });
   }
-  params.files['__preview__.html'] = html;
+  files['__preview__.html'] = html;
   /*
    * Publishing the preview is what makes the site reachable from the chat. The
    * scoped artifact collector only builds artifacts from results that carry a
@@ -259,11 +206,11 @@ export function handlePreviewProject(params: {
    * provide one — so a finished website lived only in the run's in-memory file
    * map and disappeared from the transcript when the run ended.
    */
-  const siteFiles = Object.keys(params.files).filter((path) => !path.startsWith('__'));
-  const entryPath = params.files[entry] !== undefined
+  const siteFiles = Object.keys(files).filter((path) => !path.startsWith('__'));
+  const entryPath = files[entry] !== undefined
     ? entry
-    : (params.files['index.html'] !== undefined ? 'index.html' : siteFiles.find((path) => /\.html?$/i.test(path)));
-  return params.ok(
+    : (files['index.html'] !== undefined ? 'index.html' : siteFiles.find((path) => /\.html?$/i.test(path)));
+  return ok(
     { preview: true, entryPoint: entryPath ?? entry },
     {
       createdFiles: siteFiles,

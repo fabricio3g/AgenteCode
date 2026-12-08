@@ -755,12 +755,13 @@
         "defaultChip": "Padrão",
         "defaultModel": "Modelo padrão",
         "name": "Nome",
-        "makeDefault": "Usar {name} como padrão",
         "draft": "Novo modelo",
         "needsModel": "Escolha um modelo para salvá-lo.",
-        "mainModelHint": "O modelo que o chat usar.",
-        "picksOn": "O agente escolhe desta lista pelas suas notas; se não escolher, usa o padrão.",
-        "picksOff": "Todos os subagentes usam o padrão."
+        "mainModelHint": "Sempre disponível para o agente.",
+        "picksOn": "O agente escolhe entre os modelos ativados pelas suas notas; se não escolher, usa o padrão.",
+        "picksOff": "Todos os subagentes usam o padrão: o primeiro modelo ativado.",
+        "mainModelFallback": "Usado quando nenhum modelo está ativado.",
+        "toggle": "Permitir que subagentes usem {name}"
       },
       "mcp": {
         "title": "Servidores MCP",
@@ -3597,7 +3598,9 @@
       "connecting": "Conectando",
       "failed": "Falhou",
       "ready": "Pronto"
-    }
+    },
+    "allSubagents": "Todos os subagentes",
+    "none": "Ainda não há subagentes. O agente os cria quando uma tarefa se divide bem — ou ative o modo enxame para ele planejar o trabalho em cartões."
   },
   "externalClis": {
     "title": "CLIs externas",

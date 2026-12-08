@@ -5,6 +5,7 @@
  * comes in through `HomeToolDeps`, so the logic here is testable on its own.
  */
 
+import { ok, fail } from '$lib/services/agent-tool-result';
 import type { ToolContext, ToolResult } from '$lib/services/agent-types';
 import { docKindOf, parseDocument, parseIngestedDocument, selectUnits, type ParsedDocument } from '$lib/services/agent-doc-reader';
 import { ingestionFileType } from '$shared/document-ingestion';
@@ -157,8 +158,6 @@ function tablesOf(doc: ParsedDocument, range: unknown, maxRows: number, budget =
   return { tables: out, omitted };
 }
 
-const ok = (output: unknown, extra?: Partial<ToolResult>): ToolResult => ({ success: true, output, ...extra });
-const fail = (error: string, note?: string): ToolResult => ({ success: false, error, ...(note ? { note } : {}) });
 
 const HOME_EXTRA_TOOL_NAMES = new Set(['read_document', 'extract_tables', 'notes', 'todos', 'reminders', 'convert_units', 'convert_time', 'ocr_image', 'describe_image', 'transcribe_audio']);
 

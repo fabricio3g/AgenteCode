@@ -526,7 +526,3 @@ export async function writeTempFile(name, data) {
   fs.writeFileSync(filePath, buffer);
   return filePath;
 }
-
-export async function resetMediaPermissions() {
-  return { removed: [], failed: [] };
-}

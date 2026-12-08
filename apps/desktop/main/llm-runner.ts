@@ -10,7 +10,7 @@ import { getAppPaths } from './paths.ts';
 import { resolveRuntimeConfig, readGgufMetadataFields } from './runtime-config-resolver.ts';
 import { inspectLlamaServer, supportsLlamaFlag } from './llama-runtime.ts';
 import { startLlamaSession, endLlamaSession, llamaSessionHeaders } from './llama-session.ts';
-import { setEmbeddingStatus, getEmbeddingStatus as getEmbeddingStatusState } from './embedding-state.ts';
+import { setEmbeddingStatus } from './embedding-state.ts';
 import { toErrorMessage } from '../shared/errors.ts';
 
 // ── Managed process instances ──
@@ -488,45 +488,6 @@ export async function getRuntimeTelemetry() {
     slots_busy: slots.filter((slot) => slot.is_processing).length,
     tokens_per_second: tokensPerSecond && tokensPerSecond > 0 ? tokensPerSecond : null
   };
-}
-
-export async function supervisorHealthCheck(): Promise<boolean> {
-  if (!llama.isRunning()) return false;
-  try {
-    const port = llamaStatus.port || 11435;
-    const resp = await fetch(`http://127.0.0.1:${port}/health`);
-    return resp.ok;
-  } catch {
-    return false;
-  }
-}
-
-export async function getLoadedModels() {
-  const models = [];
-  if (llama.isRunning() && llamaStatus.model_id) {
-    models.push({
-      id: llamaStatus.model_id,
-      model_id: llamaStatus.model_id,
-      model_path: llamaStatus.model_path || '',
-      port: llamaStatus.port || 11435,
-      is_embedding: false
-    });
-  }
-  const embeddingStatus = getEmbeddingStatusState();
-  if (embedding.isRunning() && embeddingStatus.port) {
-    models.push({
-      id: 'embedding-server',
-      model_id: 'embedding-server',
-      model_path: '',
-      port: embeddingStatus.port,
-      is_embedding: true
-    });
-  }
-  return models;
-}
-
-export async function unloadModel(_modelId: string, win: BrowserWindow | null | undefined): Promise<void> {
-  await stopLlama(win);
 }
 
 /**

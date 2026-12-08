@@ -755,12 +755,13 @@
         "defaultChip": "默认",
         "defaultModel": "默认模型",
         "name": "名称",
-        "makeDefault": "将 {name} 设为默认",
         "draft": "新模型",
         "needsModel": "选择一个模型后才会保存。",
-        "mainModelHint": "聊天正在使用的模型。",
-        "picksOn": "智能体根据你的说明从此列表中选择；未选择时使用默认值。",
-        "picksOff": "所有子智能体都使用默认值。"
+        "mainModelHint": "智能体始终可以使用。",
+        "picksOn": "智能体根据你的说明从已启用的模型中选择；未选择时使用默认模型。",
+        "picksOff": "所有子智能体都使用默认模型：第一个已启用的模型。",
+        "mainModelFallback": "没有启用任何模型时使用。",
+        "toggle": "允许子智能体使用 {name}"
       },
       "mcp": {
         "title": "MCP 服务器",
@@ -3597,7 +3598,9 @@
       "connecting": "连接中",
       "failed": "失败",
       "ready": "就绪"
-    }
+    },
+    "allSubagents": "全部子智能体",
+    "none": "还没有子智能体。任务适合拆分时智能体会创建它们，或打开蜂群模式让它把工作规划成卡片。"
   },
   "externalClis": {
     "title": "外部 CLI",

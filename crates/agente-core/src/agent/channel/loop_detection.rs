@@ -1,8 +1,12 @@
 //! "Action stationarity" detection: a model repeating an
-//! identical tool call — same tool, same canonical arguments — is stuck in an
-//! unproductive loop. After `nudge_after` repeats a guidance message is
-//! injected into the conversation; after `stop_after` the turn is stopped with
-//! paired error results so the transcript stays protocol-valid.
+//! identical tool call — same tool, same canonical arguments — and failing is
+//! stuck in an unproductive loop. Only consecutive identical failures
+//! accumulate: a successful result clears that signature's count, so a turn
+//! that legitimately reruns the same command between edits (say `cargo check`)
+//! is never mistaken for a loop. After `nudge_after` consecutive failures a
+//! guidance message is injected into the conversation; after `stop_after` the
+//! turn is stopped with paired error results so the transcript stays
+//! protocol-valid.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
@@ -53,8 +57,9 @@ impl LoopDetector {
         }
     }
 
-    /// Record one tool call. Repeats are keyed by (tool name, canonical
-    /// arguments) so JSON key-order differences do not hide identical calls.
+    /// Record one attempt at a tool call. Attempts are keyed by (tool name,
+    /// canonical arguments) so JSON key-order differences do not hide identical
+    /// calls; [`Self::record_result`] clears the key when the call succeeds.
     pub(crate) fn record(&mut self, tool_name: &str, arguments: &str) -> LoopVerdict {
         let signature = signature_for(tool_name, arguments);
         let count = self.counts.entry(signature).or_insert(0);
@@ -69,7 +74,8 @@ impl LoopDetector {
         }
     }
 
-    /// Times this exact (tool, arguments) pair has been recorded.
+    /// Times this exact (tool, arguments) pair is currently in an unbroken
+    /// failure streak (the current attempt included).
     pub(crate) fn repeats_of(&self, tool_name: &str, arguments: &str) -> u32 {
         self.counts
             .get(&signature_for(tool_name, arguments))
@@ -77,10 +83,14 @@ impl LoopDetector {
             .unwrap_or(0)
     }
 
-    /// Computer observations deliberately have identical arguments, while each
-    /// successful result is fresh progress. Only failures accumulate here.
+    /// Record one tool call result. A success is progress, so it clears the
+    /// repeat count for that exact (tool, arguments) pair: only consecutive
+    /// identical failures accumulate toward the nudge and stop thresholds.
+    /// Interleaving a successful call between failures therefore resets the
+    /// guard instead of eventually killing a productive turn that happens to
+    /// rerun the same command between edits.
     pub(crate) fn record_result(&mut self, tool_name: &str, arguments: &str, is_error: bool) {
-        if !is_error && is_computer_tool(tool_name) {
+        if !is_error {
             self.counts.remove(&signature_for(tool_name, arguments));
         }
     }
@@ -168,13 +178,53 @@ mod tests {
     }
 
     #[test]
-    fn ordinary_tools_keep_the_existing_loop_protection() {
+    fn successful_repeats_reset_the_guard() {
         let mut detector = LoopDetector::new(3, 6);
-        for _ in 0..5 {
-            detector.record("read_file", "{}");
-            detector.record_result("read_file", "{}", false);
+        // The same command rerun between edits succeeds every time, so the
+        // count is cleared on each result and the guard never trips.
+        for _ in 0..30 {
+            assert_eq!(
+                detector.record("shell", r#"{"command":"cargo check"}"#),
+                LoopVerdict::Normal
+            );
+            detector.record_result("shell", r#"{"command":"cargo check"}"#, false);
         }
-        assert_eq!(detector.record("read_file", "{}"), LoopVerdict::Stop);
+        assert_eq!(
+            detector.repeats_of("shell", r#"{"command":"cargo check"}"#),
+            0
+        );
+    }
+
+    #[test]
+    fn consecutive_failures_still_stop_the_turn() {
+        let mut detector = LoopDetector::new(3, 6);
+        let args = r#"{"command":"cargo check"}"#;
+        // Five failures in a row accumulate; a success between them would
+        // reset the count, but there is none here.
+        for _ in 0..5 {
+            assert_ne!(detector.record("shell", args), LoopVerdict::Stop);
+            detector.record_result("shell", args, true);
+        }
+        assert_eq!(detector.record("shell", args), LoopVerdict::Stop);
+
+        // One success clears the streak, so the next repeat starts over.
+        detector.record_result("shell", args, false);
+        assert_eq!(detector.record("shell", args), LoopVerdict::Normal);
+    }
+
+    #[test]
+    fn success_between_failures_restarts_the_streak() {
+        let mut detector = LoopDetector::new(3, 6);
+        let args = r#"{"command":"cargo check"}"#;
+        for _ in 0..4 {
+            detector.record("shell", args);
+            detector.record_result("shell", args, true);
+        }
+        // Four failures; one success wipes them.
+        detector.record_result("shell", args, false);
+        assert_eq!(detector.record("shell", args), LoopVerdict::Normal);
+        assert_eq!(detector.record("shell", args), LoopVerdict::Normal);
+        assert_eq!(detector.record("shell", args), LoopVerdict::Nudge);
     }
 
     #[test]

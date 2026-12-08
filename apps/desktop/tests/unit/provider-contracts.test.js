@@ -75,6 +75,11 @@ describe('provider endpoint contracts', () => {
   it('routes OpenCode Go by name and host, and drops removed providers', () => {
     assert.equal(resolveDialect('opencode-go').id, 'opencode-go');
     assert.equal(resolveDialect(undefined, 'https://opencode.ai/zen/go/v1').id, 'opencode-go');
+    assert.equal(resolveDialect(undefined, 'https://opencode.ai/inference/go/openai/v1').id, 'opencode-go');
+    // Older settings still name the launch endpoint; Desktop's own calls use the documented root.
+    const go = resolveDialect('opencode-go', 'https://opencode.ai/zen/go/v1');
+    assert.equal(go.normalizeBaseUrl('https://opencode.ai/zen/go/v1/'), 'https://opencode.ai/inference/go/openai/v1');
+    assert.equal(go.normalizeBaseUrl(''), 'https://opencode.ai/inference/go/openai/v1');
     assert.equal(getDialect('anthropic'), undefined);
     assert.equal(getDialect('gemini'), undefined);
   });

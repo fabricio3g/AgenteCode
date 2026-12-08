@@ -1,15 +1,4 @@
-import { LOCAL_GGUF_CATALOG, TTS_MODEL_CATALOG, WHISPER_QUALITY_CATALOG } from './config.ts';
-import { EMBEDDING_MODEL_CATALOG } from './rag/embedding-catalog.ts';
 import { fetchWithRetry } from './search-providers/shared.ts';
-
-export async function fetchModelCatalog() {
-  return {
-    llm: LOCAL_GGUF_CATALOG,
-    tts: TTS_MODEL_CATALOG,
-    whisper: WHISPER_QUALITY_CATALOG,
-    embeddings: EMBEDDING_MODEL_CATALOG
-  };
-}
 
 function hfHeaders(hfToken?: string): Record<string, string> | undefined {
   const token = String(hfToken || '').trim();

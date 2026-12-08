@@ -203,13 +203,16 @@ export interface SubagentModelEntry {
   thinking?: string;
   /** The user's note on when to use it; the orchestrator reads it. */
   use_for?: string;
+  /** Switched off: kept on the list, never offered or picked. Absent = on. */
+  disabled?: boolean;
 }
 
 /**
  * The runtime's `subagents` setting (`config::SubagentSettings`): the model
- * list in display order, the model a subagent runs on when the agent picks
- * none (a list name or `main`; unset = the main model), and whether the agent
- * may pick per spawn (unset = yes).
+ * list in display order (each switched on or off), the model a subagent runs
+ * on when the agent picks none (a list name or `main`; unset = the first
+ * model on, or the main model when none is), and whether the agent may pick
+ * among the models on per spawn (unset = yes).
  */
 export interface SubagentSettings {
   orchestrator_picks?: boolean;

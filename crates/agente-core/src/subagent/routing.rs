@@ -1,7 +1,9 @@
 //! Which model a child runs on.
 //!
 //! The user keeps a list of models subagents may use (any provider, each
-//! with a note on what it is for), one default model, and decides whether
+//! with a note on what it is for, each switched on or off), the model a
+//! child runs on when nothing picks (the first one on, unless a default is
+//! named; none on = the parent's model), and decides whether
 //! the orchestrator may pick from the list (`config::SubagentSettings`).
 //! One function decides for the TUI and Desktop alike:
 //!
@@ -74,7 +76,7 @@ pub fn resolve_model(
             Some(RoutedModel::main(source))
         } else {
             settings
-                .entry(name)
+                .enabled_entry(name)
                 .map(|entry| RoutedModel::seat(entry, source))
         }
     };
@@ -121,14 +123,13 @@ pub fn resolve_model(
 }
 
 fn unknown_model(settings: &SubagentSettings, name: &str) -> String {
-    if settings.models.is_empty() {
+    if settings.enabled().next().is_none() {
         return format!(
-            "Unknown model '{name}': no subagent models are configured. Omit `model` to use the default."
+            "Unknown model '{name}': no subagent models are switched on. Omit `model` to use the default."
         );
     }
     let names: Vec<&str> = settings
-        .models
-        .iter()
+        .enabled()
         .map(|entry| entry.name.as_str())
         .chain(std::iter::once(MAIN_MODEL))
         .collect();
@@ -257,6 +258,7 @@ mod tests {
             model: model.into(),
             thinking: Some("low".into()),
             use_for: format!("{name} work"),
+            disabled: false,
         }
     }
 
@@ -342,11 +344,46 @@ mod tests {
     }
 
     #[test]
-    fn a_default_naming_a_removed_model_is_skipped() {
+    fn a_default_naming_a_removed_model_falls_to_the_first_model_on() {
         let mut s = settings(None);
         s.default_model = Some("gone".into());
         let r = route(&s, None, None).unwrap();
+        assert_eq!(
+            (r.seat.as_deref(), r.source),
+            (Some("scout"), RouteSource::Default)
+        );
+        s.default_model = None;
+        s.set_enabled(0, false);
+        let r = route(&s, None, None).unwrap();
+        assert_eq!(
+            (r.seat.as_deref(), r.source),
+            (Some("builder"), RouteSource::Default)
+        );
+    }
+
+    #[test]
+    fn a_switched_off_model_is_neither_offered_nor_picked_nor_the_default() {
+        let mut s = settings(None);
+        s.set_enabled(1, false);
+        let err = route(&s, Some("builder"), None).unwrap_err();
+        assert!(err.contains("Choose one of: scout, main"), "{err}");
+        let names: Vec<String> = model_menu(&s, |_: &str, _: &str| {
+            (crate::catalog::ModelCost::default(), 0)
+        })
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+        assert_eq!(names, ["scout"]);
+        s.set_enabled(0, false);
+        assert_eq!(s.default_model, None, "a default switched off is dropped");
+        let r = route(&s, None, None).unwrap();
         assert_eq!(r.source, RouteSource::Inherited);
+        // Off is the only state written; on stays absent, so old lists read whole.
+        let json = serde_json::to_value(&s.models[0]).unwrap();
+        assert_eq!(json["disabled"], true);
+        let back: SubagentModelEntry =
+            serde_json::from_str(r#"{"name":"a","provider":"p","model":"m"}"#).unwrap();
+        assert!(!back.disabled);
     }
 
     #[test]

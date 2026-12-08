@@ -62,7 +62,7 @@ export function getDefaultProvider(baseUrl: string): LLMProviderConfig {
 
 export function getDefaultProviders(): Record<string, LLMProviderConfig> {
   return {
-    'opencode-go': getDefaultProvider('https://opencode.ai/zen/go/v1'),
+    'opencode-go': getDefaultProvider('https://opencode.ai/inference/go/openai/v1'),
     openrouter: getDefaultProvider('https://openrouter.ai/api/v1'),
     deepseek: {
       type: 'openai_compat',

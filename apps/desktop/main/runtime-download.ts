@@ -12,7 +12,7 @@ import { trackDownload } from './model-download.ts';
  * separate `cudart-*` asset, and without those DLLs beside llama-server.exe
  * the process fails to start.
  */
-export async function downloadRuntime({ download_url, asset_name, release_tag, companions = [] }, win = null) {
+export async function downloadRuntime({ download_url, asset_name, release_tag, companions = [] }, win: import('electron').BrowserWindow | null = null) {
   const paths = getAppPaths();
   const destDir = path.join(paths.localBinVersionsRoot, `${release_tag}-${asset_name.replace(/\.(zip|tar\.gz|tgz)$/, '')}`);
 

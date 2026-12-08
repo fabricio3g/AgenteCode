@@ -903,12 +903,13 @@
         "defaultChip": "Predeterminado",
         "defaultModel": "Modelo predeterminado",
         "name": "Nombre",
-        "makeDefault": "Usar {name} como predeterminado",
         "draft": "Modelo nuevo",
         "needsModel": "Elige un modelo para guardarlo.",
-        "mainModelHint": "El modelo que use el chat.",
-        "picksOn": "El agente elige de esta lista según tus notas; si no elige, usa el predeterminado.",
-        "picksOff": "Todos los subagentes usan el predeterminado."
+        "mainModelHint": "Siempre disponible para el agente.",
+        "picksOn": "El agente elige entre los modelos activados según tus notas; si no elige, usa el predeterminado.",
+        "picksOff": "Todos los subagentes usan el predeterminado: el primer modelo activado.",
+        "mainModelFallback": "Se usa cuando no hay ningún modelo activado.",
+        "toggle": "Permitir que los subagentes usen {name}"
       },
       "mcp": {
         "title": "Servidores MCP",
@@ -3597,7 +3598,9 @@
       "connecting": "Conectando",
       "failed": "Falló",
       "ready": "Listo"
-    }
+    },
+    "allSubagents": "Todos los subagentes",
+    "none": "Aún no hay subagentes. El agente los crea cuando una tarea se divide bien, o activa el modo enjambre para que planifique el trabajo en tarjetas."
   },
   "appearance": {
     "title": "Apariencia",

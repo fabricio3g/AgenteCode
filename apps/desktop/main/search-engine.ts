@@ -516,35 +516,3 @@ export async function webSearch(
   setCachedResult(cacheKey, result);
   return result;
 }
-
-export async function ingestSearchContext(chatId: string, context: string, sources: unknown[]) {
-  const ragEngine = await import('./rag-engine.js');
-  const normalizedChatId = String(chatId || '').trim();
-  if (!normalizedChatId) throw new Error('chatId is required for search context ingestion');
-  const entries = Array.isArray(sources) ? sources : [];
-
-  const sourceText = entries
-    .map((source, index) => {
-      const src = source as { title?: string; url?: string; provider?: string; snippet?: string; full_content?: string };
-      const lines = [
-        `# Source ${index + 1}`,
-        src?.title ? `Title: ${src.title}` : null,
-        src?.url ? `URL: ${src.url}` : null,
-        src?.provider ? `Provider: ${src.provider}` : null,
-        src?.snippet ? `Snippet: ${src.snippet}` : null,
-        src?.full_content ? `Content: ${String(src.full_content)}` : null
-      ].filter(Boolean);
-      return lines.join('\n');
-    })
-    .join('\n\n---\n\n');
-
-  const fullText = String(context || '').trim() || sourceText;
-  const ingest = typeof ragEngine.ingestTextFast === 'function' ? ragEngine.ingestTextFast : ragEngine.ingestText;
-  await ingest({
-    source: 'web_search',
-    text: fullText,
-    chat_id: normalizedChatId,
-    file_type: 'search'
-  });
-  return entries.length;
-}

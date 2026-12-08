@@ -70,6 +70,8 @@ import {
   setLocalModelConfig,
   type ProviderUpdate,
   type LocalSettingsUpdate,
+  type PromptSettingsUpdate,
+  type SectionUpdate,
 } from '$lib/stores/app-store-config';
 import { findLatestArtifactMessage, removeArtifactFromMessage, resolveArtifactForMessage, upsertArtifactOnMessage } from '$lib/stores/app-store-artifacts';
 import type { LocalModelLoadState } from '$lib/stores/app-store-local-model';
@@ -2840,15 +2842,7 @@ class AppStore {
     this.localModelLoadRuntimePath = path;
   }
 
-  async updateUiSettings(partial: {
-    show_assistant_text?: boolean;
-    enable_thinking?: boolean;
-    artifact_toggles?: Record<string, boolean>;
-    home_tools_disabled?: string[];
-    composer_mode_control?: 'tabs' | 'auto';
-    roleplay_enabled?: boolean;
-    editor?: string;
-  }) {
+  async updateUiSettings(partial: SectionUpdate<'ui'>) {
     await this.commitConfig(mergeUiSettingsConfig(this.globalConfig, partial), { captureModel: false });
   }
 
@@ -2907,25 +2901,15 @@ class AppStore {
     await this.commitConfig(mergeUiSettingsConfig(this.globalConfig, { artifact_toggles: merged }), { captureModel: false });
   }
 
-  async updatePromptSettings(partial: {
-    system_prompt?: string;
-    user_prompt?: string;
-    local_system_prompt?: string;
-  }) {
+  async updatePromptSettings(partial: PromptSettingsUpdate) {
     await this.commitConfig(mergePromptSettingsConfig(this.globalConfig, partial), { captureModel: false });
   }
 
-  async updateSearchSettings(partial: {
-    provider?: string;
-    context_budget_chars?: number;
-    aggregator_engines?: string[];
-    safe_search?: number;
-    providers?: NonNullable<AppConfig['search']>['providers'];
-  }) {
+  async updateSearchSettings(partial: SectionUpdate<'search'>) {
     await this.commitConfig(mergeSearchSettingsConfig(this.globalConfig, partial), { captureModel: false });
   }
 
-  async updateTtsSettings(partial: Partial<NonNullable<AppConfig['tts']>>) {
+  async updateTtsSettings(partial: SectionUpdate<'tts'>) {
     await this.commitConfig(mergeTtsSettingsConfig(this.globalConfig, partial), { captureModel: false });
   }
 

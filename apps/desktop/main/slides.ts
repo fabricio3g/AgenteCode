@@ -209,14 +209,3 @@ export async function parseSlidesFromMarkdown(markdown) {
     layout: 'default'
   }];
 }
-
-export async function slidesToMarkdown(slides) {
-  return slides.map(slide => {
-    let md = `## ${slide.title}\n\n`;
-    md += (slide.content || []).join('\n') + '\n';
-    if (slide.notes) {
-      md += `\n<!-- notes: ${slide.notes} -->\n`;
-    }
-    return md;
-  }).join('\n---\n\n');
-}

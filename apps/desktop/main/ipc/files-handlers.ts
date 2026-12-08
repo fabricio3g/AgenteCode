@@ -1,28 +1,13 @@
-import type { IpcMain } from 'electron';
+import { shell, type IpcMain } from 'electron';
 import { storedPathIn } from '../attachment-store.ts';
+import { chatDatabase } from '../chat-db-client.ts';
 
 type StoredFileRow = { hash: string; storedPath?: string | null; name?: string } | null;
 
-type FilesHandlerDeps = {
-  ipcMain: IpcMain;
-  listFiles: () => unknown;
-  getFile: (hash: string) => Promise<StoredFileRow> | StoredFileRow;
-  setFilePinned: (hash: string, pinned: boolean) => unknown;
-  deleteFile: (hash: string) => Promise<unknown> | unknown;
-  /** Electron's `shell.trashItem`: the OS trash, never a hard delete. */
-  trashItem: (path: string) => Promise<void>;
-};
-
-export function registerFilesHandlers({
-  ipcMain,
-  listFiles,
-  getFile,
-  setFilePinned,
-  deleteFile,
-  trashItem,
-}: FilesHandlerDeps): void {
-  ipcMain.handle('files_list', () => listFiles());
-  ipcMain.handle('files_pin', (_e, { hash, pinned }) => setFilePinned(hash, !!pinned));
+export function registerFilesHandlers(ipcMain: IpcMain): void {
+  const getFile = (hash: string) => chatDatabase.request<StoredFileRow>('getFileRecord', hash);
+  ipcMain.handle('files_list', () => chatDatabase.request('listFileRecords'));
+  ipcMain.handle('files_pin', (_e, { hash, pinned }) => chatDatabase.request('setFilePinned', hash, !!pinned));
 
   /**
    * Moves a stored file to the OS trash and forgets its registry row. Only paths
@@ -36,12 +21,12 @@ export function registerFilesHandlers({
     const stored = storedPathIn(String(file.storedPath || ''));
     if (stored) {
       try {
-        await trashItem(stored);
+        await shell.trashItem(stored); // the OS trash, never a hard delete
       } catch (err: unknown) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     }
-    await deleteFile(hash);
+    await chatDatabase.request('deleteFileRecord', hash);
     return { ok: true };
   });
 }

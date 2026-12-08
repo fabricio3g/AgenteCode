@@ -126,7 +126,7 @@ describe('getDefaultProviders', () => {
 
   it('has correct OpenCode Go base URL', () => {
     const providers = getDefaultProviders();
-    assert.strictEqual(providers['opencode-go'].base_url, 'https://opencode.ai/zen/go/v1');
+    assert.strictEqual(providers['opencode-go'].base_url, 'https://opencode.ai/inference/go/openai/v1');
   });
 
   it('has correct openrouter base URL', () => {

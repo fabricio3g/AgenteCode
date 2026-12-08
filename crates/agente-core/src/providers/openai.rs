@@ -500,7 +500,7 @@ impl Provider for OpenAIProvider {
 
         let base_url = self.resolve_base_url();
         if super::canonical_provider_id(&self.info.id) == "opencode-go"
-            && base_url.trim_end_matches('/') != "https://opencode.ai/zen/go/v1"
+            && !super::is_official_opencode_go_base(&base_url)
         {
             return Err(LlmError::HttpError(
                 "OpenCode Go requires its official Go endpoint".into(),

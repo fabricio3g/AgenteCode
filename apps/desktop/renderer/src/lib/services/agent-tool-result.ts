@@ -2,6 +2,20 @@ import type { AgentArtifact, AgentStep, CodeAgentFileChange, CodeAgentFileChange
 import { say } from '$lib/copy';
 import type { SearchResult } from '$lib/types/bridge';
 import type { ToolCall, ToolResult } from '$lib/services/agent-types';
+import { toErrorMessage } from '$lib/utils/errors';
+
+/** The two shapes every Home tool handler returns; `extra` may carry step data such as `diffStats`. */
+export function ok(output: unknown, extra?: Partial<ToolResult> & Record<string, unknown>): ToolResult {
+  return { success: true, output, ...extra };
+}
+
+export function fail(error: string, note?: string): ToolResult {
+  return { success: false, error, ...(note ? { note } : {}) };
+}
+
+export function failFromError(err: unknown, note?: string): ToolResult {
+  return fail(toErrorMessage(err), note);
+}
 
 const OPTIONAL_PRESENTATION_TOOLS = new Set([
   'create_info_card',

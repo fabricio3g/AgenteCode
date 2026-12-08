@@ -1,3 +1,5 @@
+import type { LocalLaunchConfig } from '$shared/local-launch';
+
 export interface HardwareInfo {
   total_ram_gb: number;
   free_ram_gb: number;
@@ -26,66 +28,7 @@ export interface DesktopCapabilities {
   web_search: boolean;
 }
 
-export interface GgufMeta {
-  architecture: string;
-  context_length: number;
-  context_length_source?: string;
-  parameter_count: number;
-  block_count: number;
-  size_label: string;
-  quantization: string;
-  head_count: number;
-  head_count_kv: number;
-  /** Layers with a KV cache; fewer than block_count on hybrid models. */
-  kv_layer_count?: number;
-  /** Non-zero only on MoE architectures. */
-  expert_count?: number;
-  embedding_length: number;
-  file_size_bytes: number;
-  quantization_name: string;
-  chat_template_uses_tools: boolean;
-  chat_template_supports_thinking?: boolean;
-  /** Where the effective template came from: gguf, sidecar, builtin, none. */
-  chat_template_source?: string;
-  /** Family id when a built-in fallback was applied. */
-  chat_template_family?: string | null;
-  has_mtp_layers?: boolean;
-  is_mmproj?: boolean;
-}
-
-export interface LocalModel {
-  id: string;
-  name: string;
-  path: string;
-  size_gb: number;
-  modified: number;
-  architecture?: string;
-  parameter_count?: number;
-  size_label?: string;
-  quantization_name?: string;
-  context_length?: number;
-  block_count?: number;
-  chat_template_uses_tools?: boolean;
-}
-
-export interface CachedModelMeta {
-  id: string;
-  name: string;
-  path: string;
-  size_gb: number;
-  modified_time: number;
-  architecture?: string;
-  context_length?: number;
-  parameter_count?: number;
-  size_label?: string;
-  quantization_name?: string;
-  block_count?: number;
-  head_count?: number;
-  embedding_length?: number;
-  chat_template_uses_tools?: boolean;
-  indexed_at: number;
-  cache_key: string;
-}
+export type { GgufMeta, LocalModel, CachedModelMeta } from '$shared/local-models';
 
 export interface DownloadJob {
   id: string;
@@ -167,27 +110,11 @@ export interface RecommendedSettings {
   warnings: string[];
 }
 
-export interface LlamaConfig {
-  model_path: string;
+/** What `start_llama` accepts: the shared launch config with its fixed fields loosened. */
+export interface LlamaConfig extends Omit<LocalLaunchConfig, 'backend_mode' | 'host' | 'port' | 'thinking_mode'> {
   backend_mode?: string;
   host?: string;
   port?: number;
-  context_length?: number;
-  gpu_offload?: number;
-  cpu_threads?: number;
-  batch_size?: number;
-  flash_attention?: boolean;
-  offload_kv_cache?: boolean;
-  keep_in_memory?: boolean;
-  mmap?: boolean;
-  seed?: number;
-  rope_freq_base?: number;
-  rope_freq_scale?: number;
-  parallel?: number;
-  cache_type_k?: string;
-  cache_type_v?: string;
-  runtime_path?: string;
-  mmproj_path?: string;
   /**
    * Thinking default: 'auto' (omit --reasoning, server detects from the
    * template), 'off' (--reasoning off), 'on' (--reasoning on).
@@ -195,22 +122,6 @@ export interface LlamaConfig {
   thinking_mode?: 'auto' | 'off' | 'on';
   /** Legacy equivalent of thinking_mode 'off'; still honored on read. */
   disable_thinking?: boolean;
-  mtp?: boolean;
-  mtp_draft_path?: string;
-  mtp_draft_n_max?: number;
-  /** Keep all MoE expert weights on the CPU. */
-  cpu_moe?: boolean;
-  /** Keep the experts of the first N layers on the CPU. Wins over `cpu_moe`. */
-  n_cpu_moe?: number;
-  /** Drop the oldest turns instead of erroring when the context fills. */
-  context_shift?: boolean;
-  /** Prompt cache budget in MiB, shared across conversations. */
-  cache_ram_mb?: number;
-  /** Minimum chunk size reused from the KV cache. */
-  cache_reuse?: number;
-  /** Full-size sliding-window attention cache. */
-  swa_full?: boolean;
-  split_mode?: string;
 }
 
 export interface RuntimeTelemetry {

@@ -3,7 +3,8 @@
 // back over the `code_agent_event` push channel (see event-bridge). Every
 // Code chat runs on the Rust runtime (`agente serve`, see rust-engine).
 
-import { nativeImage, type IpcMain, type BrowserWindow } from 'electron';
+import { nativeImage, type IpcMain } from 'electron';
+import { getMainWindow } from '../window-manager.ts';
 import { registerHomeRuntimeHandlers } from '../agente/home-runtime.ts';
 import { registerComplementsHandlers } from '../agente/complements.ts';
 import { registerCalendarSyncHandlers } from '../calendar/sync.ts';
@@ -14,12 +15,7 @@ import { historyTurns } from '../agente/bot-history.ts';
 import type { Attachment, DriverInstanceConfig, SessionSnapshot, SessionWorktree } from '../../shared/agente-protocol.gen.ts';
 import type { AgenteRuntimeMode, AgenteStartSessionArgs, ApprovalDecision, SubagentSettings } from '../../shared/agente-protocol.ts';
 
-type AgenteHandlerDeps = {
-  ipcMain: IpcMain;
-  getMainWindow: () => BrowserWindow | null;
-};
-
-export function registerAgenteHandlers({ ipcMain, getMainWindow }: AgenteHandlerDeps): void {
+export function registerAgenteHandlers(ipcMain: IpcMain): void {
   setMainWindowGetter(getMainWindow);
   registerHomeRuntimeHandlers(ipcMain);
   registerComplementsHandlers(ipcMain);

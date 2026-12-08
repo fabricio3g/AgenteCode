@@ -180,6 +180,126 @@ fn requests_use_declared_session_routing_headers() {
     }
 }
 
+/// OpenCode's gateways take gzip bodies (opencode itself sends them), which
+/// shrinks the transcript every step of a turn uploads again; the encoding is
+/// declared in the provider spec, so other providers keep plain JSON and a
+/// config can turn it off.
+#[test]
+fn opencode_requests_are_gzipped_as_declared() {
+    let body = json!({"model": "m", "messages": [{"role": "user", "content": "hi ".repeat(500)}]});
+    let build = |info: &ProviderInfo| {
+        super::wire::completion_request(
+            info,
+            &model(ApiFormat::OpenAI),
+            "chat/completions",
+            &body,
+            RequestContext::new(uuid::Uuid::new_v4()),
+        )
+        .unwrap()
+        .build()
+        .unwrap()
+    };
+    let spec_info = |id: &str, base: &str| {
+        let mut info = info(base.into());
+        info.id = id.into();
+        info
+    };
+
+    for (id, base) in [
+        ("opencode-go", "https://opencode.ai/zen/go/v1"),
+        ("opencode", "https://opencode.ai/zen/v1"),
+    ] {
+        let request = build(&spec_info(id, base));
+        assert_eq!(request.headers()["content-encoding"], "gzip", "{id}");
+        let compressed = request.body().unwrap().as_bytes().unwrap();
+        let mut json = Vec::new();
+        flate2::read::GzDecoder::new(compressed)
+            .read_to_end(&mut json)
+            .unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&json).unwrap(), body);
+        assert!(compressed.len() * 4 < json.len(), "{id}: not compressed");
+    }
+
+    let plain = build(&spec_info("openrouter", "http://localhost/v1"));
+    assert!(plain.headers().get("content-encoding").is_none());
+
+    let mut opted_out = spec_info("opencode-go", "https://opencode.ai/zen/go/v1");
+    opted_out.transport.request_encoding = Some(super::policy::RequestEncoding::Identity);
+    assert!(build(&opted_out).headers().get("content-encoding").is_none());
+}
+
+/// opencode.ai/docs/go and models.dev name one root per API family under
+/// `/inference/go`; the Go key guard accepts the spec's own endpoints only.
+#[test]
+fn opencode_go_accepts_its_documented_inference_endpoints() {
+    for base in [
+        "https://opencode.ai/zen/go/v1",
+        "https://opencode.ai/inference/go/openai/v1/",
+        "https://opencode.ai/inference/go/anthropic/v1",
+        "https://opencode.ai/inference/go/google/v1beta",
+    ] {
+        assert!(super::is_official_opencode_go_base(base), "{base}");
+    }
+    for base in [
+        "https://opencode.ai/zen/v1",
+        "http://opencode.ai/inference/go/openai/v1",
+        "https://opencode.ai.evil.test/inference/go/openai/v1",
+        "https://opencode.ai/inference/go/openai/v1/../../x",
+    ] {
+        assert!(!super::is_official_opencode_go_base(base), "{base}");
+    }
+}
+
+/// Each Go route goes to its family's root, as opencode itself sends it; the
+/// retired single endpoint a saved config may still name reads as the new
+/// base, and an endpoint the spec does not own keeps every route.
+#[test]
+fn opencode_go_routes_reach_their_protocol_roots() {
+    let url = |base: &str, format: ApiFormat, path: &str| {
+        let mut info = info(base.into());
+        info.id = "desktop-opencode-go".into();
+        super::wire::resolve_completion_url(&info, &model(format), path).unwrap()
+    };
+    for base in [
+        "https://opencode.ai/inference/go/openai/v1",
+        "https://opencode.ai/zen/go/v1/",
+    ] {
+        assert_eq!(
+            url(base, ApiFormat::OpenAI, "chat/completions"),
+            "https://opencode.ai/inference/go/openai/v1/chat/completions"
+        );
+        assert_eq!(
+            url(base, ApiFormat::Responses, "responses"),
+            "https://opencode.ai/inference/go/openai/v1/responses"
+        );
+        assert_eq!(
+            url(base, ApiFormat::Anthropic, "messages"),
+            "https://opencode.ai/inference/go/anthropic/v1/messages"
+        );
+        assert_eq!(
+            url(base, ApiFormat::Google, "models/g:streamGenerateContent?alt=sse"),
+            "https://opencode.ai/inference/go/google/v1beta/models/g:streamGenerateContent?alt=sse"
+        );
+    }
+
+    let mut gateway = info("https://gateway.test/v1".into());
+    gateway.id = "custom".into();
+    assert_eq!(
+        super::wire::resolve_completion_url(&gateway, &model(ApiFormat::Anthropic), "messages")
+            .unwrap(),
+        "https://gateway.test/v1/messages"
+    );
+
+    let saved: crate::config::AppConfig = serde_json::from_value(json!({"provider": {
+        "opencode-go": {"api": "https://opencode.ai/zen/go/v1", "options": {"baseURL": "https://opencode.ai/zen/go/v1"}}
+    }}))
+    .unwrap();
+    assert_eq!(
+        saved.resolve_base_url("opencode-go").as_deref(),
+        Some("https://opencode.ai/inference/go/openai/v1")
+    );
+}
+
 #[test]
 fn custom_session_headers_and_minimax_cache_modes_are_declarative() {
     let mut custom = info("http://localhost/v1".into());

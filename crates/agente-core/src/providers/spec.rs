@@ -111,6 +111,15 @@ pub struct ProviderSpec {
     /// More specific endpoint identities, checked before host-wide matches.
     #[serde(default)]
     pub match_base_urls: Vec<String>,
+    /// Endpoints this provider has moved off. A saved config that still
+    /// names one (the spec once seeded it) is read as `base_url`.
+    #[serde(default)]
+    pub retired_base_urls: Vec<String>,
+    /// Per-protocol endpoints for a gateway that serves each API family at
+    /// its own root (`anthropic`, `google`, `responses`, `openai`). Used only
+    /// while the provider is on `base_url`: a custom endpoint takes every route.
+    #[serde(default)]
+    pub format_base_urls: BTreeMap<String, String>,
     #[serde(default)]
     pub key_check_path: Option<String>,
     /// Where a person creates an API key (shown as "Get a key").
@@ -169,6 +178,28 @@ impl ProviderSpec {
             SpecThinking::Antling => ThinkingFormat::AntLing,
             SpecThinking::Llamacpp => ThinkingFormat::LlamaCpp,
         })
+    }
+
+    /// Whether `base_url` is this spec's own endpoint (trailing slash aside).
+    pub fn is_spec_base_url(&self, base_url: &str) -> bool {
+        base_url.trim_end_matches('/') == self.base_url.trim_end_matches('/')
+    }
+
+    /// The endpoint a route of `format` goes to while the provider is on
+    /// `base_url` (`None`: the route uses `base_url` itself).
+    pub fn format_base_url(&self, format: super::ApiFormat) -> Option<&str> {
+        self.format_base_urls
+            .iter()
+            .find(|(name, _)| super::ApiFormat::from_name(name) == Some(format))
+            .map(|(_, url)| url.as_str())
+    }
+
+    /// Every endpoint this spec itself names: its base, per-protocol and
+    /// retired endpoints.
+    pub fn own_base_urls(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.base_url.as_str())
+            .chain(self.format_base_urls.values().map(String::as_str))
+            .chain(self.retired_base_urls.iter().map(String::as_str))
     }
 
     /// The built-in `ProviderConfig` this spec seeds `AppConfig` with.
@@ -291,6 +322,23 @@ pub fn get(id: &str) -> Option<&'static ProviderSpec> {
     all()
         .iter()
         .find(|s| s.id == id || s.aliases.iter().any(|a| a == id))
+}
+
+/// `base_url` as the provider's spec has it today: an endpoint the spec has
+/// retired becomes its current `base_url`, anything else is unchanged.
+pub fn current_base_url(provider_id: &str, base_url: String) -> String {
+    let trimmed = base_url.trim_end_matches('/');
+    match get(provider_id) {
+        Some(spec)
+            if spec
+                .retired_base_urls
+                .iter()
+                .any(|retired| retired.trim_end_matches('/') == trimmed) =>
+        {
+            spec.base_url.clone()
+        }
+        _ => base_url,
+    }
 }
 
 /// The spec whose `match_hosts` covers this base URL's host.

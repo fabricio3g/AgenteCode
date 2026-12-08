@@ -16,6 +16,9 @@ import { APP_NAME, APP_REPO_URL } from '../../shared/brand.ts';
  */
 const OPENCODE_SESSION = crypto.randomUUID();
 
+const OPENCODE_GO_URL = 'https://opencode.ai/inference/go/openai/v1';
+const OPENCODE_GO_RETIRED_URL = 'https://opencode.ai/zen/go/v1';
+
 export interface Dialect {
   id: string;
   label: string;
@@ -50,15 +53,22 @@ export interface Dialect {
 
 const DIALECTS: Dialect[] = [
   {
-    // OpenCode Go: a flat subscription to open models behind one
-    // OpenAI-compatible endpoint (opencode.ai/docs/go).
+    // OpenCode Go: a flat subscription to open models (opencode.ai/docs/go).
+    // Each API family has its own root under /inference/go; Desktop's own
+    // calls speak chat completions, which the OpenAI root serves for every
+    // Go model. The Rust core sends each model's native route.
     id: 'opencode-go',
     label: 'OpenCode Go',
     group: 'cloud',
-    defaultBaseUrl: 'https://opencode.ai/zen/go/v1',
+    defaultBaseUrl: OPENCODE_GO_URL,
     transport: 'sdk',
     matchHosts: ['opencode.ai'],
     streamUsage: true,
+    normalizeBaseUrl(baseUrl) {
+      const trimmed = String(baseUrl || '').trim().replace(/\/+$/, '');
+      // The single endpoint Go launched with, still in older settings.
+      return !trimmed || trimmed === OPENCODE_GO_RETIRED_URL ? OPENCODE_GO_URL : trimmed;
+    },
     headers() {
       return { 'x-opencode-session': OPENCODE_SESSION };
     }

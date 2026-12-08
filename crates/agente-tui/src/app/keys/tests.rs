@@ -996,6 +996,7 @@ fn subagent_models_edit_accepts_paste_and_altgr_and_clears_provider_filter() {
             model: "gpt-4o".into(),
             thinking: None,
             use_for: String::new(),
+            disabled: false,
         });
     app.state.input.show_subagent_models = true;
     app.state.input.subagent_model_edit = Some(Edit {

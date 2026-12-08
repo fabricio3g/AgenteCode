@@ -2,7 +2,8 @@
 // waits on whom, and the findings members posted to each other. Pure, so the
 // transcript's swarm block and the Board pane read the board the same way.
 
-import type { SwarmBoard, SwarmCard, SwarmFinding } from '$shared/agente-protocol';
+import type { CodeChild, SwarmBoard, SwarmCard, SwarmFinding } from '$shared/agente-protocol';
+import { childModelLabel } from './subagent-row';
 
 /**
  * The cards a turn's subagents work, in board order: the swarm block draws one
@@ -32,4 +33,21 @@ export function recentFindings(board: SwarmBoard | null, limit: number, cards?: 
 export function findingRoute(finding: SwarmFinding): string {
   const to = finding.to?.length ? ` → ${finding.to.join(', ')}` : '';
   return `${finding.from}${to}`;
+}
+
+/**
+ * Who works a card, as one dim line: `role · model`. The child's own model
+ * (`seat · model`) wins once it has one; before that the card's planned seat.
+ * Never leaves a dangling separator when neither is known.
+ */
+export function cardWhoLabel(card: SwarmCard, child?: Pick<CodeChild, 'model' | 'seat'>): string {
+  const model = (child?.model ? childModelLabel(child) : '') || card.model || '';
+  return [card.role, model].filter(Boolean).join(' · ');
+}
+
+/** Board-wide: which card a subagent works, by its child id. */
+export function cardsByChild(board: SwarmBoard | null): Map<string, SwarmCard> {
+  const out = new Map<string, SwarmCard>();
+  for (const card of board?.cards ?? []) if (card.child_id) out.set(card.child_id, card);
+  return out;
 }

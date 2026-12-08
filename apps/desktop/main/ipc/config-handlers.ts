@@ -2,16 +2,12 @@ import type { IpcMain } from 'electron';
 import type { AppConfigLike } from './types.ts';
 import { flagCoreKeys, syncProvidersToCore } from '../agente/core-providers.ts';
 import { syncWebSearchToCore } from '../agente/core-web.ts';
-import { forgetProviderKey } from '../config.ts';
+import { forgetProviderKey, loadConfig, saveConfig, updateConfig, loadConfigFromDisk } from '../config.ts';
+import { redactConfig } from '../config.redact.ts';
+import type { AppConfig } from '../config.types.ts';
 
-type ConfigHandlerDeps = {
-  ipcMain: IpcMain;
-  loadConfig: () => unknown;
-  redactConfig: (cfg: unknown) => unknown;
-  loadConfigFromDisk: () => unknown;
-  saveConfig: (cfg: unknown) => unknown;
-  updateConfig: (partial: unknown) => unknown;
-};
+/** The provider/search key view of a config (the renderer's wire copy or the saved one). */
+const keysOf = (cfg: unknown) => (cfg ?? {}) as AppConfigLike;
 
 function mergeRedactedProviderKeys(cfg: AppConfigLike, diskConfig: AppConfigLike): void {
   const incomingProviders = cfg.llm?.providers || {};
@@ -42,45 +38,38 @@ function mergeRedactedProviderKeys(cfg: AppConfigLike, diskConfig: AppConfigLike
   }
 }
 
-export function registerConfigHandlers({
-  ipcMain,
-  loadConfig,
-  redactConfig,
-  loadConfigFromDisk,
-  saveConfig,
-  updateConfig,
-}: ConfigHandlerDeps): void {
+export function registerConfigHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('get_config', () => {
-    const redacted = redactConfig(loadConfig()) as AppConfigLike;
+    const redacted = keysOf(redactConfig(loadConfig()));
     if (redacted.llm) flagCoreKeys((redacted.llm.providers ??= {}));
     return redacted;
   });
 
   // Keys of providers the Rust core offers go to its store, not Desktop's.
   const runtime = async () => (await import('../agente/rust-engine.ts')).runtimeConnection();
-  ipcMain.handle('save_config', async (_e, cfg) => {
-    const diskConfig = loadConfigFromDisk() as AppConfigLike;
-    const nextConfig = (cfg || {}) as AppConfigLike;
+  ipcMain.handle('save_config', async (_e, cfg: AppConfig) => {
+    const diskConfig = keysOf(loadConfigFromDisk());
+    const nextConfig = keysOf(cfg);
     await syncProvidersToCore(runtime, nextConfig.llm, diskConfig.llm, forgetProviderKey);
     mergeRedactedProviderKeys(nextConfig, diskConfig);
     void forgetThinkingRoutes();
-    const saved = saveConfig(nextConfig);
+    const saved = saveConfig(cfg ?? ({} as AppConfig));
     syncSearch();
     return saved;
   });
 
-  ipcMain.handle('update_config', async (_e, partial) => {
-    const diskConfig = loadConfigFromDisk() as AppConfigLike;
-    await syncProvidersToCore(runtime, (partial as AppConfigLike | undefined)?.llm, diskConfig.llm, forgetProviderKey);
+  ipcMain.handle('update_config', async (_e, partial: Partial<AppConfig>) => {
+    const diskConfig = keysOf(loadConfigFromDisk());
+    await syncProvidersToCore(runtime, keysOf(partial).llm, diskConfig.llm, forgetProviderKey);
     void forgetThinkingRoutes();
     const updated = await updateConfig(partial);
-    if ((partial as AppConfigLike | undefined)?.search) syncSearch();
+    if (partial?.search) syncSearch();
     return updated;
   });
 
   /** Settings → Search also drives the core's web_search (Code space, TUI). */
   function syncSearch(): void {
-    const search = (loadConfig() as AppConfigLike).search;
+    const search = keysOf(loadConfig()).search;
     void syncWebSearchToCore(runtime, search).catch((error: unknown) => {
       console.warn(`[agente] web search settings not synced: ${error instanceof Error ? error.message : String(error)}`);
     });

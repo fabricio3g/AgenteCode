@@ -136,8 +136,12 @@
 
 <style>
   .subagent-dock { position: relative; z-index: 6; margin-bottom: 0.375rem; }
-  /* Starts on the composer content's left edge, like the approval bar. */
-  .pill-wrap { position: relative; display: inline-flex; padding-left: 1.125rem; }
+  /* Starts on the composer content's left edge, like the approval bar. The
+     wrap spans the column so the list above it is sized to the column, not
+     the window (a narrow column beside a pane clipped it); only the pill and
+     the list take the pointer. */
+  .pill-wrap { position: relative; display: flex; padding-left: 1.125rem; pointer-events: none; }
+  .pill-wrap > :global(*) { pointer-events: auto; }
   :global(.pill.ui-local-034c360f){
     display: inline-flex;
     align-items: center;
@@ -164,10 +168,11 @@
     position: absolute;
     bottom: calc(100% + 0.375rem);
     left: 1.125rem;
+    right: 0;
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
-    width: min(24rem, calc(100vw - 4rem));
+    max-width: 24rem;
     max-height: min(50vh, 22rem);
     margin: 0;
     padding: 0.375rem;

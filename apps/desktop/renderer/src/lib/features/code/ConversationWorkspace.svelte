@@ -2,7 +2,7 @@
 <script lang="ts">
   import { setContext, untrack } from 'svelte';
   import { t } from 'svelte-i18n';
-  import { Activity, Bot, ClipboardList, FolderTree, GitCompareArrows, Globe, Image, LayoutGrid, PanelsTopLeft, SquareTerminal, X } from '$lib/icons';
+  import { Activity, Bot, ClipboardList, FolderTree, GitCompareArrows, Globe, Image, PanelsTopLeft, SquareTerminal, X } from '$lib/icons';
   import type { ChatSession } from '$lib/types/chat';
   import { conversationScope } from '$shared/workspace-scope';
   import { appStore } from '$lib/stores/app.svelte';
@@ -22,8 +22,8 @@
   import ProcessesView from './workspace/ProcessesView.svelte';
   import PlanPanel from './PlanPanel.svelte';
   import SessionPanel from './SessionPanel.svelte';
-  import SubagentView from './SubagentView.svelte';
-  import BoardPanel from './BoardPanel.svelte';
+  import AgentsPanel from './AgentsPanel.svelte';
+  import { sessionChildren } from './subagent-row';
   import { swarmStore } from './swarm.svelte';
   import { subagentFocus } from './subagent-focus.svelte';
   import CodeSurface from './CodeSurface.svelte';
@@ -43,10 +43,9 @@
   const worktree = $derived(chat.codeAgent?.worktree ?? null);
   const activeRoot = $derived(worktree?.path || project?.rootPath || '');
   const plan = $derived(codeWorkspace.plan?.chatId === chat.id ? codeWorkspace.plan.plan ?? latestPlan(chat.messages) : latestPlan(chat.messages));
-  /** The subagent the dock's Subagent pane follows; picked from the composer's pill. */
-  const childId = $derived(subagentFocus.get(chatId));
+  /** Picking a subagent (the composer's pill, a swarm lane, a card) opens the Subagents pane on it. */
   $effect(() => {
-    if (subagentFocus.picked[chatId]) untrack(() => layout.show('subagent'));
+    if (subagentFocus.picked[chatId]) untrack(() => layout.show('agents'));
   });
   // The board belongs to the engine session: read it once the chat has one,
   // so the Board chip and the composer's swarm switch show the real state.
@@ -55,6 +54,8 @@
     if (sessionId) untrack(() => void swarmStore.load(chatId).catch(() => {}));
   });
   const boardShown = $derived(swarmStore.enabled(chatId) || !!swarmStore.boardFor(chatId)?.cards.length);
+  /** The Subagents pane is there once the conversation has a subagent or a board. */
+  const agentsShown = $derived(boardShown || !!subagentFocus.get(chatId) || sessionChildren(chat.messages, codeStore.runFor(chatId)?.children ?? []).length > 0);
   const panels = $derived.by(() => {
     const available = !!project;
     const items: WorkspacePanel[] = [
@@ -62,8 +63,7 @@
       { id: 'changes', title: $t('codeWs.changes'), icon: GitCompareArrows, content: changesPanel, region: 'right', available, open: layout.isOpen('changes'), onhide: () => layout.hide('changes') },
       { id: 'files', title: $t('codeWs.files'), icon: FolderTree, content: filesPanel, region: 'right', available, open: layout.isOpen('files'), onhide: () => layout.hide('files') },
       { id: 'plan', title: plan?.title ?? $t('code.plan.title'), icon: ClipboardList, content: planPanel, region: 'right', available, open: layout.isOpen('plan'), onhide: () => layout.hide('plan') },
-      { id: 'subagent', title: $t('sessionHud.subagent'), icon: Bot, content: subagentPanel, region: 'right', available: !!childId, open: layout.isOpen('subagent'), onhide: () => layout.hide('subagent') },
-      { id: 'board', title: $t('code.swarm.board'), icon: LayoutGrid, content: boardPanel, region: 'right', available: available && boardShown, open: layout.isOpen('board'), onhide: () => layout.hide('board') },
+      { id: 'agents', title: $t('sessionHud.subagents'), icon: Bot, content: agentsPanel, region: 'right', available: agentsShown, open: layout.isOpen('agents'), onhide: () => layout.hide('agents') },
       { id: 'browser', title: $t('browser.title'), icon: Globe, content: browserPanel, region: 'right', available: true, open: browser.open, onhide: () => void browser.hide() },
       { id: 'canvas', title: $t('canvas.title'), icon: Image, content: canvasPanel, region: 'right', available: true, open: layout.isOpen('canvas'), onhide: () => layout.hide('canvas') },
       { id: 'processes', title: $t('codeWs.processes'), icon: Activity, content: processesPanel, region: 'bottom', available, open: layout.isOpen('processes'), onhide: () => layout.hide('processes') }
@@ -107,10 +107,7 @@
 {#snippet planPanel()}
   {#if plan}<PlanPanel embedded chatId={chat.id} {plan} />{:else}<p class="p-5 text-xs text-muted-foreground">{$t('workspace.noPlan')}</p>{/if}
 {/snippet}
-{#snippet subagentPanel()}
-  {#if childId}{#key childId}<SubagentView {chat} {childId} />{/key}{/if}
-{/snippet}
-{#snippet boardPanel()}<BoardPanel chatId={chat.id} />{/snippet}
+{#snippet agentsPanel()}<AgentsPanel {chat} />{/snippet}
 {#snippet browserPanel(state: PanelRenderState)}
   <BrowserPanel embedded store={browser} exposed={state.exposed && !appStore.settingsScreenOpen} presentationKey={JSON.stringify(state.rect)} chatId={chat.id} />
 {/snippet}

@@ -1,23 +1,8 @@
 import type { IpcMain } from 'electron';
+import { getHardwareLimits, getSystemInfo } from '../system-info.ts';
+import { loadConfig } from '../config.ts';
 
-type AppCapabilityDeps = {
-  ipcMain: IpcMain;
-  getHardwareLimits: () => unknown;
-  loadConfig: () => unknown;
-  getSystemInfo: () => Promise<{
-    os_platform: string;
-    os_arch: string;
-    gpu_backend: string;
-    vram_gb: number;
-  }>;
-};
-
-export function registerAppCapabilityHandlers({
-  ipcMain,
-  getHardwareLimits,
-  loadConfig,
-  getSystemInfo,
-}: AppCapabilityDeps): void {
+export function registerAppCapabilityHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('get_hardware_limits', () => getHardwareLimits());
 
   ipcMain.handle('is_first_run', () => {

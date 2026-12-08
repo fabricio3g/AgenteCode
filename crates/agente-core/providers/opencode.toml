@@ -15,6 +15,10 @@ order = 11
 key_url = "https://opencode.ai/auth"
 docs_url = "https://opencode.ai/docs/zen/"
 
+[transport]
+# opencode gzips every request to opencode.ai; a long transcript uploads ~5x smaller.
+request_encoding = "gzip"
+
 [transport.cache]
 session_header = "x-opencode-session"
 prompt_cache_key = true

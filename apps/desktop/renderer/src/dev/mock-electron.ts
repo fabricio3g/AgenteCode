@@ -538,11 +538,16 @@ function mockBoard(enabled: boolean) {
   const board = {
     enabled,
     cards: [
-      { id: 'c1', title: 'Map the parser', role: 'Code mapper', capability: 'read-only', model: 'scout', prompt: '', status: 'done', result: 'Parser lives in src/parser; three entry points.' },
-      { id: 'c2', title: 'Refactor tokenizer', role: 'Refactorer', capability: 'read-write', model: 'builder', prompt: '', status: 'working', depends_on: ['c1'], owns: ['src/parser/lexer.rs'], child_id: 'child-2' },
+      { id: 'c1', title: 'Map the parser', role: 'Code mapper', capability: 'read-only', model: 'scout', prompt: '', status: 'done', result: 'Parser lives in src/parser; three entry points.', child_id: 'child-done' },
+      { id: 'c2', title: 'Refactor tokenizer', role: 'Refactorer', capability: 'read-write', model: 'builder', prompt: '', status: 'working', depends_on: ['c1'], owns: ['src/parser/lexer.rs'], child_id: 'child-running' },
       { id: 'c3', title: 'Speed up AST walk', role: 'Performance engineer', capability: 'read-write', model: 'builder', prompt: '', status: 'review', depends_on: ['c1'], owns: ['src/parser/ast.rs'], result: 'Walk is 2.1× faster; tests pass.', work: { repo_root: '/home/work/Code/demo-app', worktree: '/tmp/wt-c3', base_commit: 'abc123', files: [{ path: 'src/parser/ast.rs' }] } },
       { id: 'c4', title: 'Write parser tests', role: 'Test writer', capability: 'read-write', model: 'scout', prompt: '', status: 'backlog', depends_on: ['c2', 'c3'], owns: ['tests/parser.rs'] },
-      { id: 'c5', title: 'Update docs', role: 'Docs writer', capability: 'read-write', model: 'scout', prompt: '', status: 'failed', owns: ['docs/parser.md'], result: 'Rate limited by OpenRouter.' }
+      { id: 'c5', title: 'Update docs', role: 'Docs writer', capability: 'read-write', model: 'scout', prompt: '', status: 'failed', owns: ['docs/parser.md'], result: 'Rate limited by OpenRouter.', child_id: 'child-error' }
+    ],
+    findings: [
+      { id: 1, from: 'c1', to: ['c2', 'c3'], text: 'Tokens carry byte offsets, not char offsets — keep that when you split the lexer.', at: Date.now() - 20_000 },
+      { id: 2, from: 'lead', text: 'Do not touch the public parse() signature.', at: Date.now() - 15_000 },
+      { id: 3, from: 'c3', to: ['c4'], text: 'AST walk now visits children iteratively; recursion tests can go.', at: Date.now() - 8_000 }
     ]
   };
   const status: Record<string, string> = { done: 'done', backlog: 'backlog', failed: 'failed' };
@@ -1014,7 +1019,7 @@ const handlers: Record<string, (args?: Record<string, unknown>) => unknown> = {
   get_whisper_runtimes: () => [{ variant: 'vulkan', path: '/mock/bin/whisper-cli', is_active: true }],
   detect_tool_support: () => ({ supportsTools: true, source: 'mock' }),
   list_provider_specs: () => [
-    { id: 'opencode-go', name: 'OpenCode Go', group: 'cloud', base_url: 'https://opencode.ai/zen/go/v1', api_format: 'openai', order: 10, models: 'openai_models', key_url: 'https://opencode.ai/auth', docs_url: 'https://opencode.ai/docs/go/' },
+    { id: 'opencode-go', name: 'OpenCode Go', group: 'cloud', base_url: 'https://opencode.ai/inference/go/openai/v1', api_format: 'openai', order: 10, models: 'openai_models', key_url: 'https://opencode.ai/auth', docs_url: 'https://opencode.ai/docs/go/' },
     { id: 'opencode', name: 'OpenCode', group: 'cloud', base_url: 'https://opencode.ai/zen/v1', api_format: 'openai', order: 11, models: 'catalog', key_url: 'https://opencode.ai/auth', docs_url: 'https://opencode.ai/docs/zen/' },
     { id: 'openrouter', name: 'OpenRouter', group: 'cloud', base_url: 'https://openrouter.ai/api/v1', api_format: 'openai', order: 20, models: 'openrouter', key_url: 'https://openrouter.ai/settings/keys', docs_url: 'https://openrouter.ai/docs/quickstart' },
     { id: 'deepseek', name: 'DeepSeek', group: 'cloud', base_url: 'https://api.deepseek.com', api_format: 'openai', order: 30, models: 'catalog', key_url: 'https://platform.deepseek.com/api_keys' },

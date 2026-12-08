@@ -8,7 +8,6 @@ import type {
   DriverInfo,
   DriverInstanceConfig,
   InputResponseAction,
-  ListedWorktree,
   MergeWorktreeResult,
   OrchestratorStatus,
   OrchestratorTaskSummary,
@@ -200,11 +199,6 @@ export function createWorktree(args: {
   sessionId?: string;
 }): Promise<{ worktree: SessionWorktree }> {
   return invoke('agente_worktree_create', args);
-}
-
-export async function listWorktrees(projectRoot: string): Promise<ListedWorktree[]> {
-  const res = await invoke<{ worktrees?: ListedWorktree[] }>('agente_worktree_list', { projectRoot });
-  return Array.isArray(res?.worktrees) ? res.worktrees : [];
 }
 
 export function mergeWorktree(args: {

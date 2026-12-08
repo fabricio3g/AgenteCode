@@ -1,12 +1,7 @@
 import { BrowserWindow, type IpcMain } from 'electron';
 import { listSpeechModels, removeSpeechModel, setupVoice, useSpeechModel, voiceSetupPlan } from '../voice-setup.ts';
 import type { UnknownRecord } from './types.ts';
-
-type SttHandlerDeps = {
-  ipcMain: IpcMain;
-  transcribeAudio: (args?: UnknownRecord) => Promise<unknown>;
-  preloadWhisper: () => Promise<void>;
-};
+import { transcribeAudio, preloadWhisper } from '../stt-engine.ts';
 
 function normalizeIpcAudioArgs(args: UnknownRecord = {}): UnknownRecord {
   const normalized: UnknownRecord = { ...args };
@@ -25,7 +20,7 @@ function normalizeIpcAudioArgs(args: UnknownRecord = {}): UnknownRecord {
   return normalized;
 }
 
-export function registerSttHandlers({ ipcMain, transcribeAudio, preloadWhisper }: SttHandlerDeps): void {
+export function registerSttHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('stt_transcribe', (_e, args) => {
     const normalizedArgs = normalizeIpcAudioArgs((args || {}) as UnknownRecord);
     return transcribeAudio(normalizedArgs);

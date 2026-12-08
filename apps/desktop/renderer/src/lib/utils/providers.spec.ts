@@ -7,7 +7,7 @@ describe('providers utils', () => {
   it('builds the directory from the core specs', () => {
     // As `providers.list` sends them (crates/agente-core/providers/*.toml).
     const specs = [
-      { id: 'opencode-go', name: 'OpenCode Go', group: 'cloud', base_url: 'https://opencode.ai/zen/go/v1', api_format: 'openai', key_url: 'https://opencode.ai/auth' },
+      { id: 'opencode-go', name: 'OpenCode Go', group: 'cloud', base_url: 'https://opencode.ai/inference/go/openai/v1', api_format: 'openai', key_url: 'https://opencode.ai/auth' },
       { id: 'opencode', name: 'OpenCode', group: 'cloud', base_url: 'https://opencode.ai/zen/v1', api_format: 'openai', key_url: 'https://opencode.ai/auth' },
       { id: 'minimax', name: 'MiniMax', group: 'cloud', base_url: 'https://api.minimax.io/anthropic/v1', api_format: 'anthropic', openai_compatible_url: 'https://api.minimax.io/v1' },
       { id: 'deepseek', name: 'DeepSeek', group: 'cloud', base_url: 'https://api.deepseek.com', api_format: 'anthropic' },

@@ -163,15 +163,6 @@ export async function syncProvidersToCore(
   }
 }
 
-/**
- * Pull newly typed keys of core-offered providers out of a Desktop config
- * write and save them in the core instead (an empty key means "unchanged");
- * `forget` then drops Desktop's own copy.
- */
-export async function routeKeysToCore(connect: () => Promise<Rpc>, providers: KeyedProviders | undefined, forget: (id: string) => void): Promise<void> {
-  await syncProvidersToCore(connect, { providers }, undefined, forget);
-}
-
 /** The renderer sees only `has_api_key`: providers with a key in the core (or env) have one. */
 export function flagCoreKeys(
   providers: Record<string, { has_api_key?: boolean }>,

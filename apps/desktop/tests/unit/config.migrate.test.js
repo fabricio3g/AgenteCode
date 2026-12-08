@@ -24,6 +24,8 @@ describe('Migration constants', () => {
     assert.strictEqual(URL_FIXES['https://openrouter.ai/api'], 'https://openrouter.ai/api/v1');
     assert.strictEqual(URL_FIXES['https://api.openai.com'], 'https://api.openai.com/v1');
     assert.strictEqual(URL_FIXES['http://localhost:1234'], 'http://localhost:1234/v1');
+    // OpenCode Go's launch endpoint moves to its documented OpenAI root.
+    assert.strictEqual(URL_FIXES['https://opencode.ai/zen/go/v1'], 'https://opencode.ai/inference/go/openai/v1');
   });
 
   it('LEGACY_TTS_VARIANTS maps old names to new', () => {

@@ -17,6 +17,10 @@ import type {
  * URL fixes for known stale/wrong provider base URLs.
  */
 const URL_FIXES: Record<string, string> = {
+  // OpenCode Go moved to per-protocol roots (opencode.ai/docs/go); its
+  // OpenAI root serves chat completions for every Go model.
+  'https://opencode.ai/zen/go/v1': 'https://opencode.ai/inference/go/openai/v1',
+  'https://opencode.ai/zen/go/v1/': 'https://opencode.ai/inference/go/openai/v1',
   'https://openrouter.ai/api': 'https://openrouter.ai/api/v1',
   'https://openrouter.ai/api/': 'https://openrouter.ai/api/v1',
   'https://api.openai.com': 'https://api.openai.com/v1',

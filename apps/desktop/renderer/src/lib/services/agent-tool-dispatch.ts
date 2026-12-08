@@ -19,11 +19,11 @@ import {
   type GeneratedArtifactFile
 } from '$lib/services/generated-documents';
 import { viewerPathFor } from '$lib/utils/artifact-files';
-import { readWorkspaceFile, writeWorkspaceFile, writeWorkspaceBinary, deleteWorkspaceFile } from '$lib/services/files';
-import { isWorkspace, normPath, getWsFiles, upsertWsFile, readWsText, globToRegex } from '$lib/services/agent-workspace';
+import { writeWorkspaceFile, writeWorkspaceBinary } from '$lib/services/files';
+import { isWorkspace, normPath } from '$lib/services/agent-workspace';
 import { toErrorMessage, isAbortError } from '$lib/utils/errors';
 import { createId } from '$lib/utils/id';
-import { buildPreviewHtml } from '$lib/services/agent-content';
+import { ok, fail, failFromError } from '$lib/services/agent-tool-result';
 import { executeWithTimeoutAndRetries } from '$lib/services/agent-tool-runtime';
 import { approvalsStore } from '$lib/stores/approvals.svelte';
 import { addGeneratedArtifactFile as addGeneratedArtifactFileEntry } from '$lib/services/agent-artifact';
@@ -53,18 +53,6 @@ export function uid(prefix: string): string {
   return createId(prefix);
 }
 
-function ok(output: unknown, extra?: Partial<ToolResult>): ToolResult {
-  return { success: true, output, ...extra };
-}
-
-function fail(error: string, note?: string): ToolResult {
-  return { success: false, error, ...(note ? { note } : {}) };
-}
-
-function failFromError(err: unknown, note?: string): ToolResult {
-  return fail(toErrorMessage(err), note);
-}
-
 /** Generated files are data URLs (binaries) or plain text (md/html). */
 async function saveGeneratedFile(ctx: ToolContext, path: string, content: string): Promise<string> {
   if (!ctx.workspaceRoot) throw new Error('No workspace folder is open.');
@@ -86,21 +74,6 @@ async function addGeneratedArtifactFile(ctx: ToolContext, file: GeneratedArtifac
 }
 
 /** What the file-writing handlers (write_file, edit_file) need. */
-function writeDeps(args: Record<string, unknown>, ctx: ToolContext) {
-  return {
-    args,
-    ctx,
-    normPath,
-    isWorkspace,
-    readWsText: (path: string, workspaceCtx: ToolContext) => readWsText(path, workspaceCtx, readWorkspaceFile),
-    writeWorkspaceFile,
-    getWsFiles,
-    upsertWsFile,
-    ok,
-    fail
-  };
-}
-
 export async function executeTool(
   name: string,
   args: Record<string, unknown>,
@@ -182,56 +155,25 @@ export async function executeTool(
     }
 
     case 'read_file': {
-      return handleReadFile({
-        args,
-        ctx,
-        normPath,
-        isWorkspace,
-        readWsText: (path, workspaceCtx) => readWsText(path, workspaceCtx, readWorkspaceFile),
-        ok,
-        fail
-      }) as Promise<ToolResult>;
+      return handleReadFile(args, ctx);
     }
 
     case 'write_file':
-      return handleWriteFile(writeDeps(args, ctx)) as Promise<ToolResult>;
+      return handleWriteFile(args, ctx);
 
     case 'delete_file': {
-      return handleDeleteFile({
-        args,
-        ctx,
-        normPath,
-        isWorkspace,
-        deleteWorkspaceFile,
-        ok,
-        fail
-      }) as Promise<ToolResult>;
+      return handleDeleteFile(args, ctx);
     }
 
     case 'edit_file':
-      return handleEditFile(writeDeps(args, ctx)) as Promise<ToolResult>;
+      return handleEditFile(args, ctx);
 
     case 'list_files': {
-      return handleListFiles({
-        args,
-        ctx,
-        isWorkspace,
-        getWsFiles,
-        globToRegex,
-        ok
-      }) as ToolResult;
+      return handleListFiles(args, ctx);
     }
 
     case 'search_files': {
-      return handleSearchFiles({
-        args,
-        ctx,
-        isWorkspace,
-        getWsFiles,
-        readWsText: (path, workspaceCtx) => readWsText(path, workspaceCtx, readWorkspaceFile),
-        ok,
-        fail
-      }) as Promise<ToolResult>;
+      return handleSearchFiles(args, ctx);
     }
 
     case 'get_diagnostics': {
@@ -284,12 +226,7 @@ export async function executeTool(
     }
 
     case 'preview_project': {
-      return handlePreviewProject({
-        args,
-        files: ctx.files,
-        buildPreviewHtml,
-        ok
-      }) as ToolResult;
+      return handlePreviewProject(args, ctx.files);
     }
 
     case 'query_knowledge': {
@@ -312,15 +249,15 @@ export async function executeTool(
     }
 
     case 'get_weather': {
-      return handleGetWeather({ args, ctx, ok, fail, failFromError }) as Promise<ToolResult>;
+      return handleGetWeather(args, ctx);
     }
 
     case 'convert_currency': {
-      return handleConvertCurrency({ args, ctx, ok, fail, failFromError }) as Promise<ToolResult>;
+      return handleConvertCurrency(args, ctx);
     }
 
     case 'get_quote': {
-      return handleGetQuote({ args, ctx, ok, fail, failFromError }) as Promise<ToolResult>;
+      return handleGetQuote(args, ctx);
     }
 
     case 'browser_open':

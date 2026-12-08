@@ -1,28 +1,12 @@
-import type { IpcMain, BrowserWindow } from 'electron';
+import type { IpcMain } from 'electron';
+import { getMainWindow } from '../window-manager.ts';
+import {
+  startLlama, stopLlama, getSupervisorStatus, getRuntimeTelemetry,
+  getRecommendedSettings, previewLocalModelCommand
+} from '../llm-runner.ts';
+import { getEmbeddingStatus } from '../embedding-state.ts';
 
-type LlmRunnerHandlerDeps = {
-  ipcMain: IpcMain;
-  getMainWindow: () => BrowserWindow | null;
-  startLlama: (config: unknown, win: BrowserWindow | null) => unknown;
-  stopLlama: (win: BrowserWindow | null) => unknown;
-  getSupervisorStatus: () => unknown;
-  getRuntimeTelemetry: () => unknown;
-  getRecommendedSettings: (modelPath: string, userContext: unknown, userGpuLayers: unknown, runtimePath: string) => unknown;
-  previewLocalModelCommand: (config: unknown) => unknown;
-  getEmbeddingStatus: () => unknown;
-};
-
-export function registerLlmRunnerHandlers({
-  ipcMain,
-  getMainWindow,
-  startLlama,
-  stopLlama,
-  getSupervisorStatus,
-  getRuntimeTelemetry,
-  getRecommendedSettings,
-  previewLocalModelCommand,
-  getEmbeddingStatus,
-}: LlmRunnerHandlerDeps): void {
+export function registerLlmRunnerHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('start_llama', (_e, { config }) => startLlama(config, getMainWindow()));
   ipcMain.handle('stop_llama', () => stopLlama(getMainWindow()));
   ipcMain.handle('get_supervisor_status', () => getSupervisorStatus());

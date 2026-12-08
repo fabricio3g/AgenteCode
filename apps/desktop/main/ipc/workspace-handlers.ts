@@ -2,7 +2,12 @@ import type { IpcMain } from 'electron';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import nodePath from 'node:path';
-import { readWorkspaceBinary } from '../filesystem.ts';
+import {
+  pathExists, listMmprojCandidates, openModelsFolder, pickWorkspaceFolder, pickModelFile, pickMmprojFile, pickWhisperRuntimeFile,
+  indexWorkspaceFolder, writeWorkspaceFile, writeWorkspaceBinary, readWorkspaceFile, readWorkspaceBinary,
+  createWorkspaceDocument, renameWorkspaceFile, deleteWorkspaceFile,
+  openWorkspaceFile, createWorkspaceFolder, workspaceExec, writeTempFile
+} from '../filesystem.ts';
 import { cloneProjectRepo, createProjectFolder, expandHome } from '../project-setup.ts';
 
 /** Files that mark a folder as a project root in the folder browser. */
@@ -37,48 +42,7 @@ async function browseFolders(requested?: string) {
   return { path: target, parent: parent === target ? null : parent, home, sep: nodePath.sep, places, folders };
 }
 
-type WorkspaceHandlerDeps = {
-  ipcMain: IpcMain;
-  pathExists: (path: string) => unknown;
-  listMmprojCandidates: (modelPath: string) => unknown;
-  openModelsFolder: () => unknown;
-  pickWorkspaceFolder: () => unknown;
-  pickModelFile: () => unknown;
-  pickMmprojFile: () => unknown;
-  pickWhisperRuntimeFile: () => unknown;
-  indexWorkspaceFolder: (path: string, chatId: string) => unknown;
-  writeWorkspaceFile: (workspaceRoot: string, relativePath: string, content: string) => unknown;
-  writeWorkspaceBinary: (workspaceRoot: string, relativePath: string, dataUrl: string) => unknown;
-  readWorkspaceFile: (workspaceRoot: string, relativePath: string) => unknown;
-  createWorkspaceDocument: (workspaceRoot: string, relativePath: string, docType: string, content: unknown) => unknown;
-  renameWorkspaceFile: (workspaceRoot: string, oldPath: string, newPath: string) => unknown;
-  deleteWorkspaceFile: (workspaceRoot: string, relativePath: string) => unknown;
-  openWorkspaceFile: (absolutePath: string, workspaceRoot?: string) => unknown;
-  createWorkspaceFolder: (workspaceRoot: string, relativePath: string) => unknown;
-  workspaceExec: (payload: unknown) => unknown;
-  writeTempFile: (name: string, data: unknown) => unknown;
-};
-
-export function registerWorkspaceHandlers({
-  ipcMain,
-  pathExists,
-  listMmprojCandidates,
-  openModelsFolder,
-  pickWorkspaceFolder,
-  pickModelFile,
-  pickMmprojFile,
-  pickWhisperRuntimeFile,
-  indexWorkspaceFolder,
-  writeWorkspaceFile, writeWorkspaceBinary,
-  readWorkspaceFile,
-  createWorkspaceDocument,
-  renameWorkspaceFile,
-  deleteWorkspaceFile,
-  openWorkspaceFile,
-  createWorkspaceFolder,
-  workspaceExec,
-  writeTempFile,
-}: WorkspaceHandlerDeps): void {
+export function registerWorkspaceHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('path_exists', (_e, { path }) => pathExists(path));
   ipcMain.handle('list_mmproj_candidates', (_e, { modelPath }) => listMmprojCandidates(modelPath));
   ipcMain.handle('browse_folders', (_e, { path } = {}) => browseFolders(typeof path === 'string' ? path : undefined));

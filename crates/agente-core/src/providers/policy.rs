@@ -11,6 +11,18 @@ pub struct TransportPolicy {
     pub model_routes: BTreeMap<String, ApiFormat>,
     pub cache: CachePolicy,
     pub billing: BillingPolicy,
+    /// Compress request bodies (`Content-Encoding`). Gateways that accept it
+    /// (OpenCode's `opencode.ai` endpoints) take a long transcript in a
+    /// fraction of the upload, which every step of a turn pays again.
+    pub request_encoding: Option<RequestEncoding>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RequestEncoding {
+    Gzip,
+    /// Send bodies as they are; overrides a spec that compresses.
+    Identity,
 }
 
 /// How a gateway reports what a call cost.
@@ -66,6 +78,9 @@ impl TransportPolicy {
         if own.billing == defaults.billing {
             own.billing = BillingPolicy::default();
         }
+        if own.request_encoding == defaults.request_encoding {
+            own.request_encoding = None;
+        }
         (own != Self::default()).then_some(own)
     }
 
@@ -93,6 +108,9 @@ impl TransportPolicy {
         // cannot be switched off by a config that never mentions the field.
         if other.billing.byok {
             self.billing.byok = true;
+        }
+        if other.request_encoding.is_some() {
+            self.request_encoding = other.request_encoding;
         }
     }
 

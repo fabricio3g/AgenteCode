@@ -18,7 +18,7 @@ describe('testProviderConnection', () => {
   });
 
   it('names a rejected key, a missing key and an unreachable host', async () => {
-    const base = { dialect: getDialect('opencode-go'), baseUrl: 'https://opencode.ai/zen/go/v1', requireKey: true };
+    const base = { dialect: getDialect('opencode-go'), baseUrl: 'https://opencode.ai/inference/go/openai/v1', requireKey: true };
     assert.deepEqual(await testProviderConnection({ ...base, apiKey: '' }), { ok: false, reason: 'no_key' });
     assert.deepEqual(
       await testProviderConnection({ ...base, apiKey: 'bad', fetchImpl: async () => json({}, 401) }),

@@ -2,13 +2,14 @@
 //!
 //! The agent creates each subagent for its task and picks one of these
 //! models by reading the note beside it. Laid out like Desktop's dialog, by
-//! the Laws of UX: each row starts with a radio (`◉` the default, `○` the
-//! rest) and reads `name  note … model`; the conversation's own model is the
-//! last radio; then `+ Add model` and the switch that lets the agent pick.
-//! Space makes a row the default; Enter re-picks its model; `u` edits the
-//! note, `n` renames (whatever is typed is folded into a valid name, never
-//! refused); Del removes. Everything lives in `AppConfig::subagents` and is
-//! read by `subagent::routing` at spawn.
+//! the Laws of UX: each row starts with its switch (`●` on, `○` off — any
+//! number can be on) and reads `name  note … model`; the model that runs when
+//! the agent picks none says `default` (the first one on); the conversation's
+//! own model is the last row, used when none is on; then `+ Add model` and the
+//! switch that lets the agent pick. Space switches a model on or off; Enter
+//! re-picks its model; `u` edits the note, `n` renames (whatever is typed is
+//! folded into a valid name, never refused); Del removes. Everything lives in
+//! `AppConfig::subagents` and is read by `subagent::routing` at spawn.
 
 use agente_core::config::{SubagentModelEntry, SubagentSettings, MAIN_MODEL};
 use ratatui::layout::Rect;
@@ -23,7 +24,7 @@ use crate::widgets::{s, ModalChrome};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row {
     Entry(usize),
-    /// The conversation's own model: the last default option.
+    /// The conversation's own model: what runs when no model is on.
     Main,
     Add,
     Picks,
@@ -107,6 +108,7 @@ pub fn apply_pick(state: &mut AppState, target: ModelTarget, provider: &str, mod
                 model: model.to_string(),
                 thinking: None,
                 use_for: String::new(),
+                disabled: false,
             });
             let index = settings.models.len() - 1;
             state.input.subagent_models_selected = index;
@@ -154,21 +156,15 @@ pub fn remove(settings: &mut SubagentSettings, index: usize) {
     }
 }
 
-/// Make `row` the default: a model on the list, or the conversation's own
-/// (saved as unset).
-pub fn set_default(settings: &mut SubagentSettings, row: Row) {
-    match row {
-        Row::Entry(index) => {
-            if let Some(entry) = settings.models.get(index) {
-                settings.default_model = Some(entry.name.clone());
-            }
-        }
-        Row::Main => settings.default_model = None,
-        Row::Add | Row::Picks => {}
+/// Switch the model at `index` on or off; any number can be on.
+pub fn toggle(settings: &mut SubagentSettings, index: usize) {
+    if let Some(on) = settings.models.get(index).map(|entry| entry.disabled) {
+        settings.set_enabled(index, on);
     }
 }
 
-/// Which row holds the default: a listed model, else the conversation's.
+/// Which row runs when the agent picks none: a model that is on, else the
+/// conversation's.
 fn is_default(settings: &SubagentSettings, row: Row) -> bool {
     match (settings.default_name(), row) {
         (Some(name), Row::Entry(index)) if name != MAIN_MODEL => {
@@ -180,9 +176,9 @@ fn is_default(settings: &SubagentSettings, row: Row) -> bool {
     }
 }
 
-fn radio(on: bool) -> ratatui::text::Span<'static> {
+fn switch(on: bool) -> ratatui::text::Span<'static> {
     if on {
-        s("◉ ", style::accent())
+        s("● ", style::accent())
     } else {
         s("○ ", style::dim())
     }
@@ -198,8 +194,15 @@ fn item(state: &AppState, row: Row, selected: bool, width: usize) -> PickItem {
         Row::Entry(index) => {
             let entry = &settings.models[index];
             let mut lead = vec![
-                radio(is_default(settings, row)),
-                s(entry.name.clone(), row_label(selected)),
+                switch(!entry.disabled),
+                s(
+                    entry.name.clone(),
+                    if entry.disabled {
+                        style::dim()
+                    } else {
+                        row_label(selected)
+                    },
+                ),
             ];
             let note = entry.use_for.trim();
             let budget = width.saturating_sub(crate::widgets::display_width(&entry.name) + 30);
@@ -209,14 +212,25 @@ fn item(state: &AppState, row: Row, selected: bool, width: usize) -> PickItem {
                 let shown = crate::widgets::truncate_cells(note, budget);
                 lead.push(s(format!("  {shown}"), style::muted()));
             }
-            PickItem::row_with_trail(lead, vec![s(short_model(&entry.model), style::dim())])
+            let mut trail = vec![s(short_model(&entry.model), style::dim())];
+            if is_default(settings, row) {
+                trail.push(s(" · default", style::dim()));
+            }
+            PickItem::row_with_trail(lead, trail)
         }
         Row::Main => PickItem::row_with_trail(
             vec![
-                radio(is_default(settings, row)),
+                s("  ", style::dim()),
                 s("Conversation's model", row_label(selected)),
             ],
-            vec![s("whatever the chat runs on", style::dim())],
+            vec![s(
+                if is_default(settings, row) {
+                    "default · no model is on"
+                } else {
+                    "always available to the agent"
+                },
+                style::dim(),
+            )],
         ),
         Row::Add => PickItem::row(vec![s("+ Add model", style::accent())]),
         Row::Picks => {
@@ -239,14 +253,14 @@ fn hints(row: Option<Row>, editing: bool) -> &'static [(&'static str, &'static s
     }
     match row {
         Some(Row::Entry(_)) => &[
-            ("Space", "default"),
+            ("Space", "on/off"),
             ("Enter", "model"),
             ("u", "use for"),
             ("n", "rename"),
             ("Del", "remove"),
             ("Esc", "close"),
         ],
-        Some(Row::Main) => &[("Space", "default"), ("Esc", "close")],
+        Some(Row::Main) => &[("Esc", "close")],
         Some(Row::Add) => &[("Enter", "add model"), ("Esc", "close")],
         _ => &[("Enter", "toggle"), ("Esc", "close")],
     }
@@ -261,10 +275,10 @@ fn detail_line(settings: &SubagentSettings, row: Option<Row>) -> String {
             format!("{} · {}", entry.provider, entry.model)
         }
         Some(Row::Picks) if settings.picks() => {
-            "The agent picks from this list by your notes; the default is used when it doesn't."
+            "The agent picks among the models on by your notes; the default runs when it doesn't."
                 .into()
         }
-        Some(Row::Picks) => "Every subagent runs on the default.".into(),
+        Some(Row::Picks) => "Every subagent runs on the default (the first model on).".into(),
         _ => String::new(),
     }
 }
@@ -344,6 +358,7 @@ mod tests {
             model: model.into(),
             thinking: None,
             use_for: note.into(),
+            disabled: false,
         }
     }
 
@@ -380,15 +395,16 @@ mod tests {
         state.config.config.subagents = settings();
         state.input.open_subagent_models();
         let text = draw(&state);
-        assert!(text.contains("◉ scout"), "{text}");
-        assert!(text.contains("○ builder"), "{text}");
+        assert!(text.contains("● scout"), "{text}");
+        assert!(text.contains("● builder"), "{text}");
+        assert!(text.contains("· default"), "{text}");
         assert!(text.contains("Fast searches. Never edits."), "{text}");
         assert!(text.contains("qwen3-coder:free"), "{text}");
         assert!(text.contains("no note yet"), "{text}");
-        assert!(text.contains("○ Conversation's model"), "{text}");
+        assert!(text.contains("Conversation's model"), "{text}");
         assert!(text.contains("+ Add model"), "{text}");
         assert!(text.contains("Let the agent choose"), "{text}");
-        assert!(text.contains("Space default"), "{text}");
+        assert!(text.contains("Space on/off"), "{text}");
     }
 
     #[test]
@@ -396,7 +412,7 @@ mod tests {
         let mut state = AppState::new(AppConfig::default(), "/tmp/subagent-models".into());
         state.input.open_subagent_models();
         let text = draw(&state);
-        assert!(text.contains("◉ Conversation's model"), "{text}");
+        assert!(text.contains("default · no model is on"), "{text}");
         assert!(text.contains("+ Add model"), "{text}");
     }
 
@@ -435,17 +451,24 @@ mod tests {
     }
 
     #[test]
-    fn the_default_is_one_radio_and_removing_it_falls_back() {
+    fn several_models_can_be_on_and_the_first_on_is_the_default() {
         let mut s = settings();
-        set_default(&mut s, Row::Entry(1));
-        assert_eq!(s.default_model.as_deref(), Some("builder"));
-        assert!(is_default(&s, Row::Entry(1)) && !is_default(&s, Row::Main));
-        set_default(&mut s, Row::Main);
-        assert_eq!(s.default_model, None);
-        assert!(is_default(&s, Row::Main));
-        set_default(&mut s, Row::Entry(0));
+        s.default_model = None;
+        assert!(is_default(&s, Row::Entry(0)) && !is_default(&s, Row::Main));
+        toggle(&mut s, 0);
+        assert!(s.models[0].disabled && !s.models[1].disabled);
+        assert!(is_default(&s, Row::Entry(1)));
+        toggle(&mut s, 1);
+        assert!(
+            is_default(&s, Row::Main),
+            "none on: the conversation's model"
+        );
+        toggle(&mut s, 0);
+        toggle(&mut s, 1);
+        assert!(!s.models[0].disabled && !s.models[1].disabled);
+        assert_eq!(s.pickable().len(), 2);
         remove(&mut s, 0);
-        assert_eq!(s.default_model, None);
+        assert!(is_default(&s, Row::Entry(0)));
         assert_eq!(s.models.len(), 1);
     }
 }

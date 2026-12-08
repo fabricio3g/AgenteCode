@@ -24,7 +24,7 @@ async function run() {
       if (!appStore.ready) throw new Error('Initialization did not finish');
       appStore.currentChatId = null;
       appStore.config = { llm: { backend_mode: 'api', provider: 'opencode-go',
-        providers: { 'opencode-go': { model: 'fixture-default', has_api_key: true, base_url: 'https://opencode.ai/zen/go/v1' } },
+        providers: { 'opencode-go': { model: 'fixture-default', has_api_key: true, base_url: 'https://opencode.ai/inference/go/openai/v1' } },
         local: { model: 'local-fixture', selected_model_path: '/synthetic/local.gguf', base_url: 'http://localhost:11435/v1' } } };
       const ids = [];
       for (const [i, mode] of ['home', 'code', 'roleplay'].entries()) {

@@ -203,6 +203,7 @@ fn entry(name: &str, provider: &str, model: &str) -> SubagentModelEntry {
         model: model.into(),
         thinking: None,
         use_for: String::new(),
+        disabled: false,
     }
 }
 
@@ -242,15 +243,23 @@ fn legacy_pins_fold_into_the_model_list() {
 }
 
 #[test]
-fn the_default_model_counts_only_while_it_is_on_the_list() {
+fn the_default_model_counts_only_while_it_is_on_the_list_and_on() {
     let mut settings = SubagentSettings {
-        models: vec![entry("scout", "openrouter", "a/scout:free")],
-        default_model: Some("scout".into()),
+        models: vec![
+            entry("scout", "openrouter", "a/scout:free"),
+            entry("builder", "glm", "glm-5"),
+        ],
+        default_model: Some("builder".into()),
         ..SubagentSettings::default()
     };
-    assert_eq!(settings.default_name(), Some("scout"));
+    assert_eq!(settings.default_name(), Some("builder"));
+    // A name no longer on the list falls to the first model switched on.
     settings.default_model = Some("gone".into());
-    assert_eq!(settings.default_name(), None);
+    assert_eq!(settings.default_name(), Some("scout"));
+    settings.set_enabled(0, false);
+    assert_eq!(settings.default_name(), Some("builder"));
+    settings.set_enabled(1, false);
+    assert_eq!(settings.default_name(), None, "none on: the parent's model");
     settings.default_model = Some(MAIN_MODEL.into());
     assert_eq!(settings.default_name(), Some(MAIN_MODEL));
     assert_eq!(SubagentSettings::default().default_name(), None);

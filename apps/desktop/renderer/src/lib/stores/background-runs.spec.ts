@@ -12,7 +12,7 @@ import { appStore } from './app.svelte';
 beforeEach(() => {
   runtime.pending.clear();
   appStore.activeRunsByChat = {};
-  appStore.config = { llm: { backend_mode: 'api', provider: 'opencode-go', providers: { 'opencode-go': { model: 'deepseek-v4.1-flash', base_url: 'https://opencode.ai/zen/go/v1', has_api_key: true } } } };
+  appStore.config = { llm: { backend_mode: 'api', provider: 'opencode-go', providers: { 'opencode-go': { model: 'deepseek-v4.1-flash', base_url: 'https://opencode.ai/inference/go/openai/v1', has_api_key: true } } } };
   appStore.chats = ['home', 'design', 'code'].map(id => ({ id, title: id, contextMode: id, composerMode: 'agent', searchMode: 'chat', createdAt: 1, updatedAt: 1, folderId: null, draft: '', messages: [] } as ChatSession));
   vi.spyOn(appStore, 'refreshModels').mockResolvedValue(undefined);
   vi.spyOn(appStore, 'refreshReasoningCapabilities').mockResolvedValue(undefined);

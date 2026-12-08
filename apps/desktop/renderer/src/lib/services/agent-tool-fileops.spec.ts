@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handlePreviewProject } from '$lib/services/agent-tool-fileops';
-import { buildPreviewHtml } from '$lib/services/agent-content';
 import { buildScopedArtifact } from '$lib/services/agent-artifact';
-import type { ToolResult } from '$lib/services/agent-types';
-
-function ok(output: unknown, extra?: Record<string, unknown>): ToolResult {
-  return { success: true, output, ...extra };
-}
 
 const SITE_HTML = '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><h1>Lumina</h1><script src="script.js"></script></body></html>';
 
@@ -20,7 +14,7 @@ describe('preview_project artifact publishing', () => {
       'script.js': 'console.log("hi");'
     };
 
-    const result = handlePreviewProject({ args: {}, files, buildPreviewHtml, ok });
+    const result = handlePreviewProject({}, files);
 
     expect(result.success).toBe(true);
     expect(files['__preview__.html']).toContain('<h1>Lumina</h1>');
@@ -43,7 +37,7 @@ describe('preview_project artifact publishing', () => {
       'index.html': '<html><body>Home</body></html>'
     };
 
-    const result = handlePreviewProject({ args: { entryPoint: 'about.html' }, files, buildPreviewHtml, ok });
+    const result = handlePreviewProject({ entryPoint: 'about.html' }, files);
 
     expect(result.artifactManifest?.entryPath).toBe('about.html');
   });
@@ -51,7 +45,7 @@ describe('preview_project artifact publishing', () => {
   it('does not publish an artifact when no entry point can be built', () => {
     const files = { 'readme.txt': 'hello' };
 
-    const result = handlePreviewProject({ args: {}, files, buildPreviewHtml, ok });
+    const result = handlePreviewProject({}, files);
 
     expect(result.artifactManifest).toBeUndefined();
     expect(result.createdFiles).toBeUndefined();

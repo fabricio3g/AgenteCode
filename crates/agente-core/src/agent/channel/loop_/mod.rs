@@ -766,7 +766,12 @@ async fn run_agent_loop_inner(cfg: AgentRunConfig) -> Result<(), AgentLoopFailur
         }
 
         retry_attempt = 0;
-        tracing::info!(iteration, elapsed_ms = request_started.elapsed().as_millis(), first_event_ms = ?first_event_ms, first_output_ms = ?first_output_ms, stop = ?stream_stop_reason, text_bytes = full_response.len(), reasoning_bytes = full_reasoning.len(), tool_calls = tool_calls.len(), "Provider request completed");
+        // Uncached vs cache-read prompt tokens: when time-to-first-byte grows
+        // with the transcript, this says whether the prefix cache missed.
+        let (prompt_tokens, cache_read_tokens) = stream_result
+            .as_ref()
+            .map_or((0, 0), |usage| (usage.prompt_tokens, usage.cache_read_tokens));
+        tracing::info!(iteration, elapsed_ms = request_started.elapsed().as_millis(), first_event_ms = ?first_event_ms, first_output_ms = ?first_output_ms, stop = ?stream_stop_reason, text_bytes = full_response.len(), reasoning_bytes = full_reasoning.len(), tool_calls = tool_calls.len(), prompt_tokens, cache_read_tokens, "Provider request completed");
 
         state.emit_turn_usage();
 
@@ -954,8 +959,8 @@ async fn run_agent_loop_inner(cfg: AgentRunConfig) -> Result<(), AgentLoopFailur
                 format!("Computer tool recovery: this batch was not executed; no input was sent. An identical computer call failed {max_repeats} times. The failing tool is unavailable for the rest of this turn. Continue with other available tools, or release computer control with computer_finish and explain the blocker. Do not repeat the call, act without a fresh observation, or claim the task is complete. The agent turn is still running.")
             } else {
                 format!(
-                    "Error: this exact tool call was repeated {max_repeats} times without \
-                 making progress; the turn was stopped to break the loop."
+                    "Error: this exact tool call kept failing after {max_repeats} attempts in a \
+                 row without making progress; the turn was stopped to break the loop."
                 )
             };
             for call in &tool_calls {

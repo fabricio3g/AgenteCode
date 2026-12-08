@@ -1,24 +1,10 @@
 import type { IpcMain } from 'electron';
+import {
+  startDownloadHf, getDownloadJobs, cancelDownloadJob,
+  pauseDownloadJob, clearFinishedDownloads, removeDownloadJob
+} from '../model-download.ts';
 
-type DownloadHandlerDeps = {
-  ipcMain: IpcMain;
-  startDownloadHf: (args: unknown) => unknown;
-  getDownloadJobs: () => unknown;
-  cancelDownloadJob: (jobId: string) => unknown;
-  pauseDownloadJob: (jobId: string) => unknown;
-  clearFinishedDownloads: () => unknown;
-  removeDownloadJob: (id: string) => unknown;
-};
-
-export function registerDownloadHandlers({
-  ipcMain,
-  startDownloadHf,
-  getDownloadJobs,
-  cancelDownloadJob,
-  pauseDownloadJob,
-  clearFinishedDownloads,
-  removeDownloadJob,
-}: DownloadHandlerDeps): void {
+export function registerDownloadHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('start_download_hf', (_e, args) => startDownloadHf(args));
   ipcMain.handle('get_download_jobs', () => getDownloadJobs());
   ipcMain.handle('cancel_download_job', (_e, { jobId }) => cancelDownloadJob(jobId));

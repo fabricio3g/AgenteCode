@@ -4,9 +4,9 @@ import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { loadConfig, WHISPER_QUALITY_CATALOG } from './config.ts';
 import { getAppPaths } from './paths.ts';
-import { resolveWhisperBinary, detectBestBackend, listWhisperBinaries } from './whisper-resolver.ts';
+import { resolveWhisperBinary, listWhisperBinaries } from './whisper-resolver.ts';
 import { DEFAULT_PROVIDER_BASE_URL, DEFAULT_PROVIDER_ID } from '../shared/providers.ts';
-import { warmWhisperServer, findWhisperServer, stopWhisperServer, transcribeWithServer, whisperServerStatus } from './whisper-server.ts';
+import { warmWhisperServer, findWhisperServer, transcribeWithServer } from './whisper-server.ts';
 import { liveWhisperContext } from './voice/whisper-window.ts';
 import { transcribeApiAudio } from './voice/speech-api.ts';
 
@@ -416,51 +416,4 @@ export async function transcribeAudio(args = {}) {
   }
 
   return await transcribeApi(audioBytes, mime_type);
-}
-
-export function getSttStatus() {
-  const cfg = loadConfig();
-  const quality = cfg.stt?.whisper_quality || 'medium_q5';
-  const { available: modelAvailable, catalog } = checkLocalWhisperModel(quality);
-  const binary = getWhisperBinary();
-  const sttProvider = resolveSttProviderMode(cfg, modelAvailable && !!binary);
-
-  const providerName = cfg.stt?.api_provider || cfg.llm?.provider || DEFAULT_PROVIDER_ID;
-  const provider = cfg.stt?.api_provider ? cfg.stt.providers?.[providerName] : cfg.llm?.providers?.[providerName];
-  const hasApiKey = !!provider && (!!provider.api_key || /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::|\/)/.test(provider.base_url || ''));
-
-  const usingLocal = sttProvider === 'local' || (sttProvider === 'auto' && modelAvailable && !!binary);
-  const ready = sttProvider === 'api'
-    ? hasApiKey
-    : sttProvider === 'local'
-      ? (modelAvailable && !!binary)
-      : ((modelAvailable && !!binary) || hasApiKey);
-
-  const backend = detectBestBackend();
-
-  return {
-    provider: usingLocal ? 'local' : providerName,
-    model: usingLocal ? `whisper-${quality}` : (provider?.model || cfg.stt?.model || 'whisper-1'),
-    ready,
-    whisper_quality: quality,
-    language: usingLocal ? (cfg.stt?.language || 'auto') : undefined,
-    multilingual: usingLocal ? (catalog?.multilingual ?? true) : undefined,
-    local_available: modelAvailable && !!binary,
-    model_available: modelAvailable,
-    runtime_available: !!binary,
-    runtime_path: binary?.path || null,
-    runtime_variant: binary?.variant || null,
-    backend: backend.backend,
-    backend_reason: backend.reason,
-    has_cuda: backend.hasCuda,
-    has_vulkan: backend.hasVulkan,
-    installed_runtimes: listWhisperBinaries().length,
-    server_available: !!findWhisperServer(binary?.path || null),
-    server_running: whisperServerStatus().running,
-    server_gpu: whisperServerStatus().gpu,
-  };
-}
-
-export function unloadWhisper() {
-  stopWhisperServer();
 }

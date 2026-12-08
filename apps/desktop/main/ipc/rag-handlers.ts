@@ -1,28 +1,10 @@
 import type { IpcMain } from 'electron';
+import {
+  ingestDocument, readIngestedDocument, ingestText, ingestTextFast, queryDocuments,
+  listRagDocuments, removeRagDocument, clearRagDocuments
+} from '../rag-engine.ts';
 
-type RagHandlerDeps = {
-  ipcMain: IpcMain;
-  ingestDocument: (payload: unknown) => unknown;
-  readIngestedDocument: (payload: { chat_id: string; doc_id: string }) => unknown;
-  ingestText: (payload: unknown) => unknown;
-  ingestTextFast: (payload: unknown) => unknown;
-  queryDocuments: (payload: unknown) => unknown;
-  listRagDocuments: (chatId: string) => unknown;
-  removeRagDocument: (docId: string, chatId: string) => unknown;
-  clearRagDocuments: (chatId: string) => unknown;
-};
-
-export function registerRagHandlers({
-  ipcMain,
-  ingestDocument,
-  readIngestedDocument,
-  ingestText,
-  ingestTextFast,
-  queryDocuments,
-  listRagDocuments,
-  removeRagDocument,
-  clearRagDocuments,
-}: RagHandlerDeps): void {
+export function registerRagHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('ingest_document', (_e, { payload }) => ingestDocument(payload));
   ipcMain.handle('read_ingested_document', (_e, { payload }) => readIngestedDocument(payload));
   ipcMain.handle('ingest_text', (_e, { payload }) => ingestText(payload));

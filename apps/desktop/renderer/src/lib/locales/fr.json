@@ -755,12 +755,13 @@
         "defaultChip": "Par défaut",
         "defaultModel": "Modèle par défaut",
         "name": "Nom",
-        "makeDefault": "Utiliser {name} par défaut",
         "draft": "Nouveau modèle",
         "needsModel": "Choisissez un modèle pour l'enregistrer.",
-        "mainModelHint": "Le modèle qu'utilise la discussion.",
-        "picksOn": "L'agent choisit dans cette liste d'après vos notes ; sinon, le modèle par défaut.",
-        "picksOff": "Tous les sous-agents utilisent le modèle par défaut."
+        "mainModelHint": "Toujours disponible pour l'agent.",
+        "picksOn": "L'agent choisit parmi les modèles activés d'après vos notes ; sinon, le modèle par défaut.",
+        "picksOff": "Tous les sous-agents utilisent le modèle par défaut : le premier modèle activé.",
+        "mainModelFallback": "Utilisé quand aucun modèle n'est activé.",
+        "toggle": "Autoriser les sous-agents à utiliser {name}"
       },
       "mcp": {
         "title": "Serveurs MCP",
@@ -3597,7 +3598,9 @@
       "connecting": "Connexion",
       "failed": "Échec",
       "ready": "Prêt"
-    }
+    },
+    "allSubagents": "Tous les sous-agents",
+    "none": "Aucun sous-agent pour l'instant. L'agent en crée quand une tâche se découpe bien — ou activez le mode essaim pour qu'il planifie le travail en cartes."
   },
   "externalClis": {
     "title": "CLI externes",

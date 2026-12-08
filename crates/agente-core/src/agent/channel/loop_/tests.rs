@@ -1073,6 +1073,161 @@ async fn explicit_cap_still_stops_the_loop() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Repeats one identical, succeeding `shell` call. A model rerunning the same
+/// capture/build command between steps is making progress, not looping.
+struct RepeatingShellProvider {
+    info: crate::providers::ProviderInfo,
+    calls: std::sync::Mutex<u32>,
+    rounds: u32,
+}
+
+#[async_trait::async_trait]
+impl crate::providers::Provider for RepeatingShellProvider {
+    fn info(&self) -> &crate::providers::ProviderInfo {
+        &self.info
+    }
+
+    async fn stream_completion(
+        &self,
+        _messages: &[Message],
+        _tools: Option<&[crate::types::ToolDefinition]>,
+        _model: &crate::providers::ModelInfo,
+        sender: tokio::sync::mpsc::Sender<crate::llm::StreamEvent>,
+        _context: crate::providers::RequestContext,
+    ) -> Result<crate::llm::Usage, crate::llm::LlmError> {
+        use crate::llm::StreamEvent;
+        let call = {
+            let mut calls = self.calls.lock().unwrap();
+            *calls += 1;
+            *calls
+        };
+        if call <= self.rounds {
+            let id = format!("capture-{call}");
+            sender
+                .send(StreamEvent::ToolCallStart {
+                    name: "shell".to_string(),
+                    id: id.clone(),
+                })
+                .await
+                .ok();
+            sender
+                .send(StreamEvent::ToolCallDelta {
+                    id: id.clone(),
+                    args_delta: r#"{"command":"echo capture"}"#.to_string(),
+                })
+                .await
+                .ok();
+            sender.send(StreamEvent::ToolCallEnd { id }).await.ok();
+            sender
+                .send(StreamEvent::Done {
+                    usage: crate::llm::Usage::default(),
+                    stop_reason: crate::llm::StopReason::ToolUse,
+                })
+                .await
+                .ok();
+        } else {
+            sender
+                .send(StreamEvent::TextDelta("capture complete".to_string()))
+                .await
+                .ok();
+            sender
+                .send(StreamEvent::Done {
+                    usage: crate::llm::Usage::default(),
+                    stop_reason: crate::llm::StopReason::Stop,
+                })
+                .await
+                .ok();
+        }
+        Ok(crate::llm::Usage::default())
+    }
+
+    async fn list_models(&self) -> Result<Vec<crate::providers::ModelInfo>, crate::llm::LlmError> {
+        Ok(Vec::new())
+    }
+}
+
+#[tokio::test]
+async fn repeated_successful_shell_calls_do_not_stop_the_turn() {
+    use crate::cancellation::AbortController;
+    use crate::permissions::{shared_permission_engine, ApprovalBroker};
+
+    let dir = std::env::temp_dir().join(format!("agente-repeat-shell-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mut model = reasoning_model();
+    model.id = "stub-model".to_string();
+    model.api_id = "stub-model".to_string();
+    model.name = "Stub Model".to_string();
+    model.provider_id = "test-repeat".to_string();
+    model.limits.context = 1_000_000;
+    let registry = Arc::new(ProviderRegistry::new());
+    let provider = Arc::new(RepeatingShellProvider {
+        info: crate::providers::ProviderInfo {
+            id: "test-repeat".to_string(),
+            name: "Test Repeat".to_string(),
+            models: vec![model],
+            ..Default::default()
+        },
+        calls: std::sync::Mutex::new(0),
+        rounds: 10,
+    });
+    registry.register("test-repeat", provider.clone());
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let config = AgentRunConfig {
+        session_id: uuid::Uuid::new_v4(),
+        task_id: 1,
+        sender: tx,
+        messages: vec![Message::user("capture")],
+        provider_id: "test-repeat".to_string(),
+        model: "stub-model".to_string(),
+        thinking_level: "off".to_string(),
+        project_dir: dir.to_string_lossy().to_string(),
+        max_iterations: Some(20),
+        registry,
+        catalog: None,
+        permission_engine: shared_permission_engine(AgentMode::Build),
+        cancel_signal: AbortController::new().signal(),
+        approval_broker: ApprovalBroker::new(),
+        mcp_manager: None,
+        subagent_host: None,
+        custom_agents: Vec::new(),
+        tool_policy: None,
+        is_subagent: false,
+        depth: 0,
+        loop_nudge_after: DEFAULT_LOOP_NUDGE_AFTER,
+        loop_stop_after: DEFAULT_LOOP_STOP_AFTER,
+        smart_compaction: false,
+        compaction_model: None,
+        user_inbox: None,
+        extra_tools: Vec::new(),
+        only_tools: None,
+        shell_env: Default::default(),
+        initial_gap: 0,
+    };
+    run_agent_loop(config).await.expect("turn completes");
+    assert_eq!(
+        *provider.calls.lock().unwrap(),
+        11,
+        "all 10 identical successful rounds run, plus the final answer"
+    );
+    let events: Vec<AgentTaskEvent> = rx.try_iter().collect();
+    assert!(
+        !events.iter().any(|e| matches!(
+            &e.event,
+            AgentEvent::AssistantText(text) if text.contains("Stopped:")
+        )),
+        "a repeated success must never stop the turn"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(&e.event, AgentEvent::Done { .. })),
+        "turn ends Done"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Answers in parts: every reply but the last stops at the output limit.
 struct LengthLimitedProvider {
     info: crate::providers::ProviderInfo,

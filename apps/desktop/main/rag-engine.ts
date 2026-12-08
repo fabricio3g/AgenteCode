@@ -789,10 +789,3 @@ export async function clearRagDocuments(chatId: string): Promise<boolean> {
   }
   return removed;
 }
-
-export async function hasRagDocuments(chatId: string): Promise<boolean> {
-  const key = requireChatId(chatId);
-  ensureStoreLoaded();
-  const store = chatDocuments.get(key);
-  return !!store && store.size > 0;
-}

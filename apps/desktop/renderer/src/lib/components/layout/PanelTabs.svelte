@@ -17,12 +17,12 @@
   import type { Snippet } from 'svelte';
   import {
     Activity,
+    Bot,
     ClipboardList,
     FolderTree,
     GitCompareArrows,
     Globe,
     Image,
-    LayoutGrid,
     ListChecks,
     MoreHorizontal,
     PanelRight as ContextIcon,
@@ -30,6 +30,7 @@
     SquareTerminal
   } from '$lib/icons';
   import { swarmStore, tallyOf } from '$lib/features/code/swarm.svelte';
+  import { sessionChildren } from '$lib/features/code/subagent-row';
   import { latestPlan } from '$lib/features/code/plan-review';
   import Menu from '$lib/components/ui/Menu.svelte';
   import Tooltip from '$lib/components/ui/Tooltip.svelte';
@@ -74,6 +75,8 @@
   );
   const board = $derived(chat ? swarmStore.boardFor(chat.id) : null);
   const boardShown = $derived(!!board && (board.enabled || board.cards.length > 0));
+  /** The Subagents pane is offered once the conversation has a subagent or a board. */
+  const agentsShown = $derived(boardShown || (!!chat && sessionChildren(chat.messages, run?.children ?? []).length > 0));
   const boardTally = $derived(tallyOf(board));
   const checkpoints = $derived([...(run?.checkpoints ?? [])].reverse());
 
@@ -82,7 +85,7 @@
       workspaceLayout.isOpen('plan') ||
       workspaceLayout.isOpen('processes') ||
       workspaceLayout.isOpen('canvas') ||
-      (boardShown && workspaceLayout.isOpen('board'))
+      (agentsShown && workspaceLayout.isOpen('agents'))
   );
 
   let moreOpen = $state(false);
@@ -221,14 +224,14 @@
           <MenuItem icon={ClipboardList} label={$t('code.plan.title')} active={workspaceLayout.isOpen('plan')} onselect={togglePlan} />
           <MenuItem icon={Activity} label={$t('codeWs.processes')} active={workspaceLayout.isOpen('processes')} onselect={() => void toggleProcesses()} />
           <MenuItem icon={Image} label={$t('canvas.title')} active={workspaceLayout.isOpen('canvas')} onselect={() => workspaceLayout.toggle('canvas')} />
-          {#if boardShown}
+          {#if agentsShown}
             <MenuItem
-              icon={LayoutGrid}
-              label={$t('code.swarm.board')}
-              active={workspaceLayout.isOpen('board') && !boardTally.review && !boardTally.working}
-              onselect={() => workspaceLayout.toggle('board')}
+              icon={Bot}
+              label={$t('sessionHud.subagents')}
+              active={workspaceLayout.isOpen('agents') && !boardTally.review && !boardTally.working}
+              onselect={() => workspaceLayout.toggle('agents')}
             >
-              <span class="ui-menu-item-text"><span class="truncate">{$t('code.swarm.board')}</span></span>
+              <span class="ui-menu-item-text"><span class="truncate">{$t('sessionHud.subagents')}</span></span>
               {#if boardTally.review || boardTally.working}
                 <span class="ml-auto text-xs tabular-nums" class:text-warning={boardTally.review > 0}>{boardTally.review || boardTally.working}</span>
               {/if}

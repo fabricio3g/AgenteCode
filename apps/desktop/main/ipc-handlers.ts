@@ -1,63 +1,20 @@
 import { ipcMain, shell } from 'electron';
 import { getMainWindow, requestMainWindowClose, setActiveWorkState } from './window-manager.ts';
 import { panelOpenTab as createWebviewerWindow } from './browser-panel.ts';
-import { loadConfig, saveConfig, updateConfig, loadConfigFromDisk } from './config.ts';
+import { loadConfig } from './config.ts';
 import { launchConfigFromSaved } from '../shared/local-launch.ts';
-import { redactConfig } from './config.redact.ts';
-import { getHardwareLimits, getSystemInfo } from './system-info.ts';
-import {
-  getLocalModels, getGgufMetadata, deleteLocalModel, getModelsDirPath,
-  getIndexedModels, refreshModelIndex, importLocalModel
-} from './model-manager.ts';
-import {
-  startLlama, stopLlama, getInstalledRuntimes, deleteRuntimeBinary,
-  getSupervisorStatus, getRuntimeTelemetry, getRecommendedSettings, previewLocalModelCommand
-} from './llm-runner.ts';
-import { getEmbeddingStatus } from './embedding-state.ts';
+import { startLlama } from './llm-runner.ts';
 import { initTts, generateTtsStream, cancelTtsStream, onWorkerMessage } from './voice/audiocpp-tts.ts';
 import { registerVoiceModelHandlers } from './voice/voice-model-handlers.ts';
-import { transcribeAudio, preloadWhisper } from './stt-engine.ts';
-import {
-  startDownloadHf, getDownloadJobs, cancelDownloadJob,
-  pauseDownloadJob, clearFinishedDownloads, removeDownloadJob,
-  restorePersistedJobs, setAutoLoadHandler
-} from './model-download.ts';
-import {
-  ingestDocument, readIngestedDocument, ingestText, ingestTextFast, queryDocuments,
-  listRagDocuments, removeRagDocument, clearRagDocuments
-} from './rag-engine.ts';
+import { restorePersistedJobs, setAutoLoadHandler } from './model-download.ts';
 import { webSearch } from './search-engine.ts';
 import { searchHfModels, hfRepoGguf, fetchHfReadme } from './hf-models.ts';
 import { scrapeUrlStructured } from './web-scraper.ts';
 import { fetchLinkPreview, disposeLinkPreview } from './link-preview.ts';
 import { crawlWeb } from './web-crawler.ts';
 import { getAggregatorCatalog, probeAggregatorEngines } from './search-providers/aggregator.ts';
-import {
-  pathExists, listMmprojCandidates, openModelsFolder, pickWorkspaceFolder, pickModelFile, pickMmprojFile, pickWhisperRuntimeFile,
-  indexWorkspaceFolder, writeWorkspaceFile, writeWorkspaceBinary, readWorkspaceFile,
-  createWorkspaceDocument, renameWorkspaceFile, deleteWorkspaceFile,
-  openWorkspaceFile, createWorkspaceFolder, workspaceExec, writeTempFile
-} from './filesystem.ts';
-import { downloadRuntime } from './runtime-download.ts';
-
-import {
-  panelOpenTab, panelSetActive, panelCloseTab,
-  panelSetVisible, panelSetPresentation, panelSetViewport,
-  panelNavigate as browserNavigate, panelSnapshot as browserSnapshot,
-  panelClick as browserClick, panelScreenshot as browserScreenshot,
-  panelCloseTab as browserClose
-} from './browser-panel.ts';
-import {
-  generatePptx, parseSlidesFromMarkdown
-} from './slides.ts';
-import {
-  generateDocx, generateXlsx, generatePdf
-} from './generated-documents.ts';
-import { completeChatRequest, startChatStream, cancelChatStream } from './chat-ipc.ts';
 import { resolveApiKey } from './provider-auth.ts';
 import { resolveProvider } from './providers/registry.ts';
-import { chatDatabase } from './chat-db-client.ts';
-import { countTokens, buildContextBudget, truncateMessages } from './token-counter.ts';
 import { registerWindowHandlers } from './ipc/window-handlers.ts';
 import { registerConfigHandlers } from './ipc/config-handlers.ts';
 import { registerAppCapabilityHandlers } from './ipc/app-capability-handlers.ts';
@@ -94,198 +51,11 @@ import { toErrorMessage } from '../shared/errors.ts';
 const log = createLogger('[IPC]');
 
 export function registerIpcHandlers() {
-  // ── Window controls ──
-  registerWindowHandlers({
-    ipcMain,
-    getMainWindow,
-    requestMainWindowClose,
-    setActiveWorkState,
-  });
-
-  // ── Hardware / first-run / capabilities ──
-  registerAppCapabilityHandlers({
-    ipcMain,
-    getHardwareLimits,
-    loadConfig,
-    getSystemInfo,
-  });
-
-  // ── Config ──
-  registerConfigHandlers({
-    ipcMain,
-    loadConfig,
-    redactConfig,
-    loadConfigFromDisk,
-    saveConfig,
-    updateConfig,
-  });
-
-  // ── Model management ──
-  registerModelManagementHandlers({
-    ipcMain,
-    getLocalModels,
-    getGgufMetadata,
-    deleteLocalModel,
-    getModelsDirPath,
-    getIndexedModels,
-    refreshModelIndex,
-    importLocalModel,
-  });
-
-  // ── LLM runner + embedding server ──
-  registerLlmRunnerHandlers({
-    ipcMain,
-    getMainWindow,
-    startLlama,
-    stopLlama,
-    getSupervisorStatus,
-    getRuntimeTelemetry,
-    getRecommendedSettings,
-    previewLocalModelCommand,
-    getEmbeddingStatus,
-  });
-
-  // ── Runtimes ──
-  registerRuntimeHandlers({
-    ipcMain,
-    getMainWindow,
-    getInstalledRuntimes,
-    deleteRuntimeBinary,
-    downloadRuntime,
-  });
-
-  // ── TTS ──
-  registerTtsHandlers({
-    ipcMain,
-    getMainWindow,
-    initTts,
-    generateTtsStream,
-    cancelTtsStream,
-    onWorkerMessage,
-    logger: (message, ...args) => log.info(message, ...args),
-  });
-  registerVoiceModelHandlers(ipcMain);
-
-  // ── STT (speech-to-text) ──
-  registerEngineHandlers(ipcMain);
-  registerInstanceHandlers(ipcMain);
-  registerSttHandlers({
-    ipcMain,
-    transcribeAudio,
-    preloadWhisper,
-  });
-
-  // ── Whisper runtime management ──
-  registerWhisperHandlers({
-    ipcMain,
-  });
-
-
-
-  // ── Provider / model API handlers ──
-  registerProviderHandlers({
-    ipcMain,
-    resolveProvider,
-    resolveApiKey,
-    onModelsRefreshed: invalidateProviderDiscovery,
-  });
-
-  // ── Chat (main-process network for API key safety) ──
-  registerChatHandlers({
-    ipcMain,
-    getMainWindow,
-    completeChatRequest,
-    startChatStream,
-    cancelChatStream,
-  });
-
-  // ── Chat DB (SQLite persistence) ──
-  registerChatDbHandlers({
-    ipcMain,
-    saveChatDraft: (...args) => chatDatabase.request('saveChatDraft', ...args),
-    saveChatSession: (...args) => chatDatabase.request('saveChatSession', ...args),
-    loadAllChats: (...args) => chatDatabase.request('loadAllChats', ...args),
-    loadChatMessages: (...args) => chatDatabase.request('loadChatMessages', ...args),
-    searchChatMessages: (...args) => chatDatabase.request('searchChatMessages', ...args),
-    loadChatFileFacts: (...args) => chatDatabase.request('loadChatFileFacts', ...args),
-    deleteChatFromDb: (...args) => chatDatabase.request('deleteChatFromDb', ...args),
-    clearRagDocuments,
-    migrateFromLocalStorage: (...args) => chatDatabase.request('migrateFromLocalStorage', ...args),
-    loadAllFolders: (...args) => chatDatabase.request('loadAllFolders', ...args),
-    saveFolder: (...args) => chatDatabase.request('saveFolder', ...args),
-    deleteFolder: (...args) => chatDatabase.request('deleteFolder', ...args),
-    loadAllCodeProjects: (...args) => chatDatabase.request('loadAllCodeProjects', ...args),
-    saveCodeProject: (...args) => chatDatabase.request('saveCodeProject', ...args),
-    deleteCodeProject: (...args) => chatDatabase.request('deleteCodeProject', ...args),
-    loadAllCharacters: (...args) => chatDatabase.request('loadAllCharacters', ...args),
-    saveCharacter: (...args) => chatDatabase.request('saveCharacter', ...args),
-    deleteCharacter: (...args) => chatDatabase.request('deleteCharacter', ...args),
-    loadAllPersonas: (...args) => chatDatabase.request('loadAllPersonas', ...args),
-    savePersona: (...args) => chatDatabase.request('savePersona', ...args),
-    deletePersona: (...args) => chatDatabase.request('deletePersona', ...args),
-    loadAllWorlds: (...args) => chatDatabase.request('loadAllWorlds', ...args),
-    saveWorld: (...args) => chatDatabase.request('saveWorld', ...args),
-    deleteWorld: (...args) => chatDatabase.request('deleteWorld', ...args),
-  });
-
-  // ── File registry (global content-addressed store, shared with the TUI) ──
-  registerFilesHandlers({
-    ipcMain,
-    listFiles: () => chatDatabase.request('listFileRecords'),
-    getFile: (hash) => chatDatabase.request('getFileRecord', hash),
-    setFilePinned: (hash, pinned) => chatDatabase.request('setFilePinned', hash, pinned),
-    deleteFile: (hash) => chatDatabase.request('deleteFileRecord', hash),
-    trashItem: (target) => shell.trashItem(target),
-  });
-
-  // ── Token counting / context budget ──
-  registerTokenHandlers({
-    ipcMain,
-    countTokens,
-    buildContextBudget,
-    truncateMessages,
-  });
-
-  // ── Downloads ──
-  // Restore jobs persisted by a previous session: anything that was mid-flight
-  // comes back as `interrupted` and resumes from its .part on demand.
-  restorePersistedJobs();
-
-  // "Download & load when ready": a finished download starts through the same
-  // mapping as every other load (shared/local-launch.ts). A new file has no
-  // saved settings, so it keeps only the app-wide ones (engine, slots,
-  // address) and llama.cpp's --fit sizes the rest.
-  setAutoLoadHandler((modelPath) => {
-    void startLlama(launchConfigFromSaved(loadConfig().llm?.local as Record<string, unknown> | undefined, modelPath), getMainWindow())
-      .catch((err) => {
-        console.warn('[downloads] auto-load failed:', err);
-      });
-  });
-
-  registerDownloadHandlers({
-    ipcMain,
-    startDownloadHf,
-    getDownloadJobs,
-    cancelDownloadJob,
-    pauseDownloadJob,
-    clearFinishedDownloads,
-    removeDownloadJob,
-  });
-
-  // ── RAG ──
-  registerRagHandlers({
-    ipcMain,
-    ingestDocument,
-    readIngestedDocument,
-    ingestText,
-    ingestTextFast,
-    queryDocuments,
-    listRagDocuments,
-    removeRagDocument,
-    clearRagDocuments,
-  });
-
-  // ── Search ──
+  // Window controls, provider models, search and TTS take their dependencies
+  // as arguments so smoke and unit tests can hand in fakes; every other module
+  // imports its own.
+  registerWindowHandlers({ ipcMain, getMainWindow, requestMainWindowClose, setActiveWorkState });
+  registerProviderHandlers({ ipcMain, resolveProvider, resolveApiKey, onModelsRefreshed: invalidateProviderDiscovery });
   registerSearchHandlers({
     ipcMain,
     shell,
@@ -302,69 +72,59 @@ export function registerIpcHandlers() {
     probeAggregatorEngines,
     toErrorMessage,
   });
-
-  // ── Live data (weather / FX / quotes — open free APIs) ──
-  registerLiveDataHandlers({ ipcMain, toErrorMessage });
-
-  // ── Workspace / filesystem ──
-  registerWorkspaceHandlers({
-    ipcMain,
-    pathExists,
-    listMmprojCandidates,
-    openModelsFolder,
-    pickWorkspaceFolder,
-    pickModelFile,
-    pickMmprojFile,
-    pickWhisperRuntimeFile,
-    indexWorkspaceFolder,
-    writeWorkspaceFile,
-    writeWorkspaceBinary,
-    readWorkspaceFile,
-    createWorkspaceDocument,
-    renameWorkspaceFile,
-    deleteWorkspaceFile,
-    openWorkspaceFile,
-    createWorkspaceFolder,
-    workspaceExec,
-    writeTempFile,
-  });
-
-  // ── Sandbox / browser / slides ──
-  registerBrowserAgentHandlers(ipcMain);
-  registerComputerHandlers(ipcMain);
-  registerCodeWorkspaceHandlers(ipcMain);
-  registerToolingHandlers({
-    ipcMain,
-    panelOpenTab,
-    panelSetActive,
-    panelCloseTab,
-    panelSetVisible,
-    panelSetPresentation,
-    panelSetViewport,
-    browserNavigate,
-    browserSnapshot,
-    browserClick,
-    browserScreenshot,
-    browserClose,
-    generatePptx,
-    parseSlidesFromMarkdown,
-    generateDocx,
-    generateXlsx,
-    generatePdf,
-  });
-
-  // ── Agente Coding (built-in coding agent engine) ──
-  registerAgenteHandlers({
+  registerTtsHandlers({
     ipcMain,
     getMainWindow,
+    initTts,
+    generateTtsStream,
+    cancelTtsStream,
+    onWorkerMessage,
+    logger: (message, ...args) => log.info(message, ...args),
   });
 
-  // ── Browser chat (the extension's side panel, answered with Home turns) ──
-  registerBrowserChat(ipcMain, getMainWindow);
+  // Downloads: jobs persisted by a previous session come back as `interrupted`
+  // and resume from their .part on demand. "Download & load when ready" starts
+  // through the same mapping as every other load (shared/local-launch.ts); a new
+  // file has no saved settings, so it keeps only the app-wide ones (engine,
+  // slots, address) and llama.cpp's --fit sizes the rest.
+  restorePersistedJobs();
+  setAutoLoadHandler((modelPath) => {
+    void startLlama(launchConfigFromSaved(loadConfig().llm?.local as Record<string, unknown> | undefined, modelPath), getMainWindow())
+      .catch((err) => {
+        console.warn('[downloads] auto-load failed:', err);
+      });
+  });
 
-  // ── Design (per-chat HTML/CSS workspaces, path-jailed) ──
-  registerDesignHandlers(ipcMain);
-  registerDesignReferenceHandlers(ipcMain);
+  for (const register of [
+    registerAppCapabilityHandlers,
+    registerConfigHandlers,
+    registerModelManagementHandlers,
+    registerLlmRunnerHandlers,
+    registerRuntimeHandlers,
+    registerVoiceModelHandlers,
+    registerEngineHandlers,
+    registerInstanceHandlers,
+    registerSttHandlers,
+    registerWhisperHandlers,
+    registerChatHandlers,
+    registerChatDbHandlers,
+    registerFilesHandlers,
+    registerTokenHandlers,
+    registerDownloadHandlers,
+    registerRagHandlers,
+    registerLiveDataHandlers,
+    registerWorkspaceHandlers,
+    registerBrowserAgentHandlers,
+    registerComputerHandlers,
+    registerCodeWorkspaceHandlers,
+    registerToolingHandlers,
+    registerAgenteHandlers,
+    registerDesignHandlers,
+    registerDesignReferenceHandlers,
+  ]) register(ipcMain);
+
+  // The extension's side panel, answered with Home turns.
+  registerBrowserChat(ipcMain, getMainWindow);
 }
 
 export { disposeAllAgenteSessions, disposeCodeWorkspace, disposeLinkPreview, stopBrowserChat };
